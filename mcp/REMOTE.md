@@ -81,6 +81,16 @@ connection is scoped. The team root's path never appears in output (the existing
 Everything else in the team root, including `_Family/` and the other seats' folders, is never
 opened in remote mode, because every read goes through a seat-scoped call.
 
+- **Confined to the seat folder.** In remote mode every path the seat's tools touch (BOOT.md, its
+  imports, INBOX.md, both HANDOFF.md copies, the inbox write) must resolve, through links and
+  junctions, inside the seat's own folder, not just inside the team root. A link from the seat's
+  folder to another seat's INBOX.md or into `_Family/` is refused. The seat folder itself must be
+  a real folder, not a link. The board is the one root file read, through the seat's own rows.
+- **Re-resolved on every call.** The seat is looked up again by its folder on each request. If it
+  has been retired, renamed or made ambiguous since start, every call is refused until the server
+  is reconfigured.
+- On a scoped connection, tool and prompt descriptions suggest no seat names.
+
 The server instructions in remote mode name only the scoped seat and tell the model to boot as it.
 
 ## 4. Write tools (remote mode only)
@@ -95,8 +105,11 @@ The server instructions in remote mode name only the scoped seat and tell the mo
   board rows. A seat cannot note another seat's mission, set another seat's Gopher row, or touch
   another inbox; there is no argument that names a seat.
 - team.py is run as `python <root>/_Team/team.py ...` with an argument list, never a shell, under
-  a 30 second timeout. The script path is resolved inside the team root. A team without
-  `_Team/team.py` gets no `board_note` or `gopher_set`.
+  a 45 second timeout, longer than team.py's own 30 second SQLite busy timeout, so the deadline
+  cannot fire while team.py is only waiting for the lock. The script path is resolved inside the
+  team root. A batch-file interpreter (`.bat`, `.cmd`) is refused in the config, because cmd.exe
+  would reparse the arguments. A team without `_Team/team.py` gets no `board_note` or
+  `gopher_set`.
 - Text is cleaned before it is passed on: newlines, tabs and control characters become spaces,
   `|` and `*` are removed (they would break the board's Markdown table and team.py's bold stamp),
   leading `-` is trimmed so no value can parse as a flag, and length is capped (note 500,
@@ -108,6 +121,11 @@ The server instructions in remote mode name only the scoped seat and tell the mo
   temp file beside INBOX.md and renames it into place. It re-reads the file just before the
   rename and retries if a seat edited it meanwhile. If team.py gains an `inbox read` command, this
   should move to it.
+- **Accepted risk: a narrow lost-append window.** An entry appended by hand in the instant between
+  that re-read and the rename is lost. A lock file would not close it, because the seats that
+  append to INBOX.md edit it directly and take no lock. The window is microseconds, the writer is
+  one remote seat marking its own mail, and the sender still has the entry in its own session. If
+  team.py ever owns inbox writes, the lock moves there and this goes away.
 - Status changes, new rows, archive, handoffs and ledger rows are deliberately not exposed. A
   remote seat reports; the Overmind decides.
 
@@ -145,6 +163,8 @@ token as a second header; Grok's connector accepts extra headers.
 
 - **Token leak** = that one seat's view and three narrow writes, nothing more. Rotate with
   `--issue-token`, restart.
+- **Log forging**: caller-supplied method and tool names are quoted in the log; arguments are
+  never logged.
 - **Brute force**: 256-bit tokens; not feasible. No rate limit in v1; Cloudflare's edge limits
   apply in front.
 - **Prompt injection through the remote AI**: it can only do what its token allows. Writes are

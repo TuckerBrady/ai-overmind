@@ -67,9 +67,9 @@ type markReadArgs struct {
 }
 
 // addWriteTools registers the remote seat's write tools. None of them takes
-// a seat argument: the seat is always cfg.scope.
+// a seat argument: the seat is always cfg.scope, re-resolved on every call.
 func addWriteTools(s *mcp.Server, t *team.Team, cfg config) {
-	seat := *cfg.scope
+	scope := *cfg.scope
 
 	if cfg.writer != nil {
 		mcp.AddTool(s, &mcp.Tool{
@@ -80,6 +80,10 @@ func addWriteTools(s *mcp.Server, t *team.Team, cfg config) {
 			text := cleanField(in.Text, maxNoteRunes)
 			if id == "" || text == "" {
 				return nil, nil, errors.New("board_note needs an id and some text")
+			}
+			seat, err := currentScope(t, scope)
+			if err != nil {
+				return nil, nil, err
 			}
 			rows, err := t.Board(&seat, true)
 			if err != nil {
@@ -111,6 +115,10 @@ func addWriteTools(s *mcp.Server, t *team.Team, cfg config) {
 			if ch == "" || re == "" {
 				return nil, nil, errors.New("gopher_set needs a challenge and a response")
 			}
+			seat, err := currentScope(t, scope)
+			if err != nil {
+				return nil, nil, err
+			}
 			out, err := cfg.writer.Run(ctx, []string{"gopher", "set", seat.Name,
 				"--challenge=" + ch, "--response=" + re, "--as=" + seat.Name})
 			if err != nil {
@@ -124,7 +132,15 @@ func addWriteTools(s *mcp.Server, t *team.Team, cfg config) {
 		Name:        "inbox_mark_read",
 		Description: "Mark one of your own inbox entries READ once you have surfaced it. Pass its header exactly as the inbox tool returned it.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in markReadArgs) (*mcp.CallToolResult, any, error) {
-		n, err := t.MarkInboxRead(seat, in.Header)
+		seat, err := currentScope(t, scope)
+		if err != nil {
+			return nil, nil, err
+		}
+		view, err := t.Confined(seat)
+		if err != nil {
+			return nil, nil, redactErr(t, err)
+		}
+		n, err := view.MarkInboxRead(seat, in.Header)
 		if err != nil {
 			return nil, nil, redactErr(t, err)
 		}

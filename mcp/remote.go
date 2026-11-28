@@ -15,7 +15,10 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -65,6 +68,12 @@ func loadRemoteConfig(path string) (remoteConfig, error) {
 	}
 	if len(rc.Seats) == 0 {
 		return rc, fmt.Errorf("%s lists no seats", path)
+	}
+	// A batch file would run through cmd.exe, whose argument parsing does
+	// not match the quoting exec uses, so caller text could escape it.
+	switch strings.ToLower(filepath.Ext(rc.Python)) {
+	case ".bat", ".cmd":
+		return rc, fmt.Errorf("%s: python %q is a batch file; point it at the interpreter itself (python.exe)", path, rc.Python)
 	}
 	return rc, nil
 }
@@ -253,8 +262,12 @@ func (h *remoteHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.inner.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), seatKey{}, i)))
 }
 
+var plainMethod = regexp.MustCompile(`^[A-Za-z/_]{1,64}$`)
+
 // describe names the JSON-RPC methods in a body, and the tool for a
-// tools/call. Arguments are never logged.
+// tools/call. Arguments are never logged. Caller text is quoted (the tool
+// name always, a method that is not a plain word), so no request can forge
+// a log line.
 func describe(body []byte) string {
 	type msg struct {
 		Method string `json:"method"`
@@ -273,11 +286,14 @@ func describe(body []byte) string {
 	var parts []string
 	for _, m := range msgs {
 		p := m.Method
-		if p == "" {
+		switch {
+		case p == "":
 			p = "reply"
+		case !plainMethod.MatchString(p):
+			p = strconv.Quote(p)
 		}
 		if m.Method == "tools/call" && m.Params.Name != "" {
-			p += " " + m.Params.Name
+			p += " " + strconv.Quote(m.Params.Name)
 		}
 		parts = append(parts, p)
 	}

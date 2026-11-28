@@ -11,6 +11,7 @@ import (
 
 	"github.com/TuckerBrady/ai-overmind/mcp/firmware"
 	"github.com/TuckerBrady/ai-overmind/mcp/team"
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -67,17 +68,23 @@ func newServer(t *team.Team, cfg config) (*mcp.Server, error) {
 	s := mcp.NewServer(&mcp.Implementation{Name: "overmind", Title: "ai-overmind team engine", Version: cfg.version},
 		&mcp.ServerOptions{Instructions: instr})
 
-	// seatOrDefault resolves a caller's seat argument. Scoped, an empty name
-	// is the scoped seat and any other seat is refused without saying which
-	// seats exist.
+	scoped := cfg.scope != nil
+
+	// seatOrDefault resolves a caller's seat argument. Scoped, the seat is
+	// re-resolved on every call (currentScope), an empty name is that seat,
+	// and any other seat is refused without saying which seats exist.
 	seatOrDefault := func(name string) (team.Seat, error) {
-		if cfg.scope != nil {
+		if scoped {
+			cur, err := currentScope(t, *cfg.scope)
+			if err != nil {
+				return team.Seat{}, err
+			}
 			if strings.TrimSpace(name) == "" {
-				return *cfg.scope, nil
+				return cur, nil
 			}
 			sv, err := t.Seat(name)
-			if err != nil || sv.Folder != cfg.scope.Folder {
-				return team.Seat{}, errScoped(*cfg.scope)
+			if err != nil || sv.Folder != cur.Folder {
+				return team.Seat{}, errScoped(cur)
 			}
 			return sv, nil
 		}
@@ -87,9 +94,20 @@ func newServer(t *team.Team, cfg config) (*mcp.Server, error) {
 		return t.Seat(name)
 	}
 
+	// viewFor is the team a seat's own files are read through. Scoped, it is
+	// confined to the seat's folder, so a link from that folder to another
+	// seat or to a "_" folder is refused.
+	viewFor := func(seat team.Seat) (*team.Team, error) {
+		if scoped {
+			return t.Confined(seat)
+		}
+		return t, nil
+	}
+
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "boot",
 		Description: "Load a seat's boot layer: its BOOT.md with every @ import inlined, then a note on what this runtime cannot do. Call this first, before replying to anything, and follow what it returns.",
+		InputSchema: seatSchema[seatArg](scoped),
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in seatArg) (*mcp.CallToolResult, any, error) {
 		seat, err := seatOrDefault(in.Seat)
 		if err != nil {
@@ -106,8 +124,12 @@ func newServer(t *team.Team, cfg config) (*mcp.Server, error) {
 		Name:        "roster",
 		Description: "List every seat on the team: name, role and folder.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
-		if cfg.scope != nil {
-			return jsonResult([]team.Seat{*cfg.scope})
+		if scoped {
+			cur, err := currentScope(t, *cfg.scope)
+			if err != nil {
+				return nil, nil, err
+			}
+			return jsonResult([]team.Seat{cur})
 		}
 		seats, err := t.Seats()
 		if err != nil {
@@ -119,9 +141,10 @@ func newServer(t *team.Team, cfg config) (*mcp.Server, error) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "board",
 		Description: "Read the Active table of the mission board. With a seat, only rows that seat owns or is assigned. COMPLETE rows are left out unless all is true.",
+		InputSchema: seatSchema[boardArgs](scoped),
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in boardArgs) (*mcp.CallToolResult, any, error) {
 		var seat *team.Seat
-		if cfg.scope != nil {
+		if scoped {
 			sv, err := seatOrDefault(in.Seat)
 			if err != nil {
 				return nil, nil, err
@@ -147,12 +170,17 @@ func newServer(t *team.Team, cfg config) (*mcp.Server, error) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "handoff",
 		Description: "Read a seat's staged HANDOFF.md. Picks the newer of the folder-root and .auto-memory copies, and reports its WRITTEN and ACTIVATED stamps.",
+		InputSchema: seatSchema[seatArg](scoped),
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in seatArg) (*mcp.CallToolResult, any, error) {
 		seat, err := seatOrDefault(in.Seat)
 		if err != nil {
 			return nil, nil, redactErr(t, err)
 		}
-		h, err := t.Handoff(seat)
+		view, err := viewFor(seat)
+		if err != nil {
+			return nil, nil, redactErr(t, err)
+		}
+		h, err := view.Handoff(seat)
 		if err != nil {
 			return nil, nil, redactErr(t, err)
 		}
@@ -165,12 +193,17 @@ func newServer(t *team.Team, cfg config) (*mcp.Server, error) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "inbox",
 		Description: "Read a seat's INBOX.md entries. An entry is unread when it is marked UNREAD or carries no READ tag.",
+		InputSchema: seatSchema[inboxArgs](scoped),
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in inboxArgs) (*mcp.CallToolResult, any, error) {
 		seat, err := seatOrDefault(in.Seat)
 		if err != nil {
 			return nil, nil, redactErr(t, err)
 		}
-		entries, err := t.Inbox(seat, in.UnreadOnly)
+		view, err := viewFor(seat)
+		if err != nil {
+			return nil, nil, redactErr(t, err)
+		}
+		entries, err := view.Inbox(seat, in.UnreadOnly)
 		if err != nil {
 			return nil, nil, redactErr(t, err)
 		}
@@ -228,7 +261,7 @@ func newServer(t *team.Team, cfg config) (*mcp.Server, error) {
 	s.AddPrompt(&mcp.Prompt{
 		Name:        "boot",
 		Description: "Boot this conversation as a team seat.",
-		Arguments:   []*mcp.PromptArgument{{Name: "seat", Description: "Seat name, for example T-Bot", Required: defaultSeat == "" && cfg.scope == nil}},
+		Arguments:   []*mcp.PromptArgument{promptSeatArg(defaultSeat, scoped)},
 	}, func(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
 		seat, err := seatOrDefault(req.Params.Arguments["seat"])
 		if err != nil {
@@ -246,10 +279,50 @@ func newServer(t *team.Team, cfg config) (*mcp.Server, error) {
 		}, nil
 	})
 
-	if cfg.scope != nil {
+	if scoped {
 		addWriteTools(s, t, cfg)
 	}
 	return s, nil
+}
+
+// errSeatGone is a scoped connection's answer once its seat has been
+// retired, renamed or made ambiguous since the server started.
+func errSeatGone(s team.Seat) error {
+	return fmt.Errorf("seat %s is no longer on this team as configured; this connection refuses every call until the server is reconfigured", s.Name)
+}
+
+// currentScope re-resolves a scoped seat on every call, by its folder, and
+// refuses when the seat is gone, its folder changed, or its name changed.
+func currentScope(t *team.Team, scope team.Seat) (team.Seat, error) {
+	cur, err := t.Seat(scope.Folder)
+	if err != nil || cur.Folder != scope.Folder || cur.Name != scope.Name {
+		return team.Seat{}, errSeatGone(scope)
+	}
+	return cur, nil
+}
+
+// seatSchema is an untyped nil (inferred as usual) unless scoped, where the
+// seat argument's description stops suggesting any seat name. Tool.InputSchema
+// is an any, so a typed nil pointer here would not count as unset.
+func seatSchema[T any](scoped bool) any {
+	if !scoped {
+		return nil
+	}
+	s, err := jsonschema.For[T](nil)
+	if err != nil {
+		return nil
+	}
+	if p, ok := s.Properties["seat"]; ok {
+		p.Description = "leave empty: this connection is scoped to one seat"
+	}
+	return s
+}
+
+func promptSeatArg(defaultSeat string, scoped bool) *mcp.PromptArgument {
+	if scoped {
+		return &mcp.PromptArgument{Name: "seat", Description: "leave empty: this connection is scoped to one seat"}
+	}
+	return &mcp.PromptArgument{Name: "seat", Description: "Seat name, for example T-Bot", Required: defaultSeat == ""}
 }
 
 type seatArg struct {

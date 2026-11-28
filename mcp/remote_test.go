@@ -200,7 +200,7 @@ func TestRemoteTokenNeverLogged(t *testing.T) {
 			t.Fatalf("log carries a token:\n%s", logs)
 		}
 	}
-	if !strings.Contains(logs, "Sam POST tools/call board") || !strings.Contains(logs, " 401") {
+	if !strings.Contains(logs, `Sam POST tools/call "board"`) || !strings.Contains(logs, " 401") {
 		t.Fatalf("log is missing the expected lines:\n%s", logs)
 	}
 }
@@ -501,7 +501,7 @@ func TestCleanField(t *testing.T) {
 
 func TestDescribeNeverIncludesArguments(t *testing.T) {
 	got := describe([]byte(`[{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"board_note","arguments":{"text":"secret"}}},{"jsonrpc":"2.0","id":2,"result":{}}]`))
-	if got != "tools/call board_note,reply" {
+	if got != `tools/call "board_note",reply` {
 		t.Errorf("describe = %q", got)
 	}
 	if describe([]byte("not json")) != "?" {

@@ -37,6 +37,7 @@ const RootToken = "<team-root>"
 type Team struct {
 	Root string // absolute path as given
 	real string // Root with every symlink and junction resolved
+	jail string // resolved seat folder every path must sit in; "" for the whole root (Confined)
 }
 
 // Seat is one team member: a top-level folder, not prefixed with "_" or
@@ -55,6 +56,10 @@ var ErrAmbiguousSeat = errors.New("ambiguous seat")
 
 // ErrOutsideRoot is returned for a path that resolves outside the team root.
 var ErrOutsideRoot = errors.New("resolves outside the team root")
+
+// ErrOutsideSeat is returned, on a Confined team, for a path that resolves
+// outside the seat's own folder.
+var ErrOutsideSeat = errors.New("resolves outside the seat's own folder")
 
 // Open validates the root and returns a Team.
 func Open(root string) (*Team, error) {
@@ -137,6 +142,10 @@ func (t *Team) resolve(path string) (string, error) {
 	if !within(t.real, real) {
 		rel := strings.TrimLeft(strings.TrimPrefix(path, t.Root), `/\`)
 		return "", fmt.Errorf("%s %w", filepath.ToSlash(rel), ErrOutsideRoot)
+	}
+	if t.jail != "" && !within(t.jail, real) {
+		rel := strings.TrimLeft(strings.TrimPrefix(path, t.Root), `/\`)
+		return "", fmt.Errorf("%s %w", filepath.ToSlash(rel), ErrOutsideSeat)
 	}
 	return real, nil
 }
@@ -325,11 +334,30 @@ func (t *Team) Boot(s Seat) (string, error) {
 // for a remote seat that may see nothing else on the machine. An import
 // from anywhere else is replaced by a "not loaded" marker.
 func (t *Team) BootWithin(s Seat) (string, error) {
-	dir, err := t.resolve(t.seatFile(s))
+	c, err := t.Confined(s)
 	if err != nil {
 		return "", err
 	}
-	return t.boot(s, dir)
+	return c.boot(s, c.jail)
+}
+
+// Confined returns a view of the team in which every path, the seat's own
+// files included, must resolve inside the seat's folder: a link or junction
+// from the seat folder to another seat or to a "_" folder is refused like
+// one that leaves the root. The seat folder itself must be a real folder,
+// not a link. Reads of the team root's own files (the board) need the
+// unconfined Team.
+func (t *Team) Confined(s Seat) (*Team, error) {
+	dir, err := t.resolve(t.seatFile(s))
+	if err != nil {
+		return nil, err
+	}
+	if visitKey(dir) != visitKey(filepath.Join(t.real, s.Folder)) {
+		return nil, fmt.Errorf("seat folder %q is a link; a confined seat needs a real folder", s.Folder)
+	}
+	c := *t
+	c.jail = dir
+	return &c, nil
 }
 
 func (t *Team) boot(s Seat, limit string) (string, error) {

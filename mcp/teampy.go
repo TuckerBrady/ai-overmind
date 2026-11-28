@@ -17,6 +17,11 @@ type teamWriter interface {
 	Run(ctx context.Context, args []string) (string, error)
 }
 
+// teamPyTimeout is longer than team.py's own 30 s SQLite busy timeout, so
+// the deadline can never fire between its view write and its commit while
+// it is only waiting for the lock.
+const teamPyTimeout = 45 * time.Second
+
 // teamPy runs <python> <script> args... with a timeout.
 type teamPy struct {
 	python  string
@@ -27,7 +32,7 @@ type teamPy struct {
 func (p teamPy) Run(ctx context.Context, args []string) (string, error) {
 	timeout := p.timeout
 	if timeout == 0 {
-		timeout = 30 * time.Second
+		timeout = teamPyTimeout
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
