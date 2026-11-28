@@ -1,5 +1,6 @@
 // Package team reads an Overmind team root: seats, boot layers, the mission
-// board, inboxes and handoffs. It is read-only. Every path it opens is built
+// board, inboxes and handoffs. It writes one thing, a seat's INBOX.md READ
+// marks (MarkInboxRead); everything else is read-only. Every path it opens is built
 // from the team root plus a fixed file name, never from caller input, and is
 // resolved through symlinks and junctions before a containment check, so
 // nothing outside the root is ever read.
@@ -36,6 +37,7 @@ const RootToken = "<team-root>"
 type Team struct {
 	Root string // absolute path as given
 	real string // Root with every symlink and junction resolved
+	jail string // resolved seat folder every path must sit in; "" for the whole root (Confined)
 }
 
 // Seat is one team member: a top-level folder, not prefixed with "_" or
@@ -54,6 +56,10 @@ var ErrAmbiguousSeat = errors.New("ambiguous seat")
 
 // ErrOutsideRoot is returned for a path that resolves outside the team root.
 var ErrOutsideRoot = errors.New("resolves outside the team root")
+
+// ErrOutsideSeat is returned, on a Confined team, for a path that resolves
+// outside the seat's own folder.
+var ErrOutsideSeat = errors.New("resolves outside the seat's own folder")
 
 // Open validates the root and returns a Team.
 func Open(root string) (*Team, error) {
@@ -136,6 +142,10 @@ func (t *Team) resolve(path string) (string, error) {
 	if !within(t.real, real) {
 		rel := strings.TrimLeft(strings.TrimPrefix(path, t.Root), `/\`)
 		return "", fmt.Errorf("%s %w", filepath.ToSlash(rel), ErrOutsideRoot)
+	}
+	if t.jail != "" && !within(t.jail, real) {
+		rel := strings.TrimLeft(strings.TrimPrefix(path, t.Root), `/\`)
+		return "", fmt.Errorf("%s %w", filepath.ToSlash(rel), ErrOutsideSeat)
 	}
 	return real, nil
 }
@@ -317,7 +327,41 @@ var importLine = regexp.MustCompile(`^@(\S+)$`)
 // file is inlined at most once, nesting stops at MaxImportDepth, every read
 // is capped at MaxFileBytes and the result at MaxOutputBytes.
 func (t *Team) Boot(s Seat) (string, error) {
-	x := &expander{t: t, visited: map[string]bool{}}
+	return t.boot(s, "")
+}
+
+// BootWithin is Boot with every import confined to the seat's own folder,
+// for a remote seat that may see nothing else on the machine. An import
+// from anywhere else is replaced by a "not loaded" marker.
+func (t *Team) BootWithin(s Seat) (string, error) {
+	c, err := t.Confined(s)
+	if err != nil {
+		return "", err
+	}
+	return c.boot(s, c.jail)
+}
+
+// Confined returns a view of the team in which every path, the seat's own
+// files included, must resolve inside the seat's folder: a link or junction
+// from the seat folder to another seat or to a "_" folder is refused like
+// one that leaves the root. The seat folder itself must be a real folder,
+// not a link. Reads of the team root's own files (the board) need the
+// unconfined Team.
+func (t *Team) Confined(s Seat) (*Team, error) {
+	dir, err := t.resolve(t.seatFile(s))
+	if err != nil {
+		return nil, err
+	}
+	if visitKey(dir) != visitKey(filepath.Join(t.real, s.Folder)) {
+		return nil, fmt.Errorf("seat folder %q is a link; a confined seat needs a real folder", s.Folder)
+	}
+	c := *t
+	c.jail = dir
+	return &c, nil
+}
+
+func (t *Team) boot(s Seat, limit string) (string, error) {
+	x := &expander{t: t, visited: map[string]bool{}, limit: limit}
 	out, err := x.expand(t.seatFile(s, "BOOT.md"), 0)
 	if err != nil {
 		return "", err
@@ -331,8 +375,9 @@ func (t *Team) Boot(s Seat) (string, error) {
 type expander struct {
 	t       *Team
 	visited map[string]bool
-	size    int  // bytes read so far
-	full    bool // an import was skipped because the output cap was reached
+	size    int    // bytes read so far
+	full    bool   // an import was skipped because the output cap was reached
+	limit   string // resolved folder every import must sit in; "" for the team root
 }
 
 func visitKey(real string) string {
@@ -388,6 +433,8 @@ func (x *expander) importOne(from, spec string, depth int) string {
 		return refuse(x.t.redactErr(err).Error())
 	case !within(x.t.real, real):
 		return refuse("outside the team root")
+	case x.limit != "" && !within(x.limit, real):
+		return refuse("outside this seat's folder (remote seat)")
 	case x.visited[visitKey(real)]:
 		return refuse("already imported above")
 	case x.size >= MaxOutputBytes:
@@ -399,4 +446,11 @@ func (x *expander) importOne(from, spec string, depth int) string {
 		return refuse(x.t.redactErr(err).Error())
 	}
 	return fmt.Sprintf("<!-- imported from %s -->\n%s\n<!-- end %s -->", spec, strings.TrimRight(body, "\n"), spec)
+}
+
+// File resolves a fixed path below the team root (for example
+// "_Team", "team.py") through links and junctions and refuses one that
+// lands outside the root. Callers pass constants, never caller input.
+func (t *Team) File(rel ...string) (string, error) {
+	return t.resolve(filepath.Join(append([]string{t.Root}, rel...)...))
 }

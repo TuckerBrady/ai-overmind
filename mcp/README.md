@@ -4,7 +4,8 @@ The ai-overmind plugin runs the full system inside Claude Code: hooks, TARS, ski
 gives every other MCP client a way into the same team. It is one compiled program per platform.
 It needs no Python or Node, reads your team folder on your own disk, and sends nothing anywhere.
 
-**Status: Phase 1, read-only.** It can boot a seat and read shared state. It cannot write yet.
+**Status: Phase 1, read-only over stdio.** It can boot a seat and read shared state. Remote mode
+(`--http`, below and in [REMOTE.md](REMOTE.md)) adds three narrow writes for a seat scoped by its token.
 
 ## What it serves
 
@@ -68,7 +69,8 @@ already write inside the team root, and that person has already defeated the bou
 - **Resolve-then-open race.** A path is resolved and checked, then opened. A link swapped in between
   those two steps could redirect the read (a TOCTOU race; OPS-030 amendment A-7).
 
-The server never writes, and it sends nothing off the machine.
+Over stdio the server never writes, and it sends nothing off the machine. Remote mode writes only
+through the scoped write tools in [REMOTE.md](REMOTE.md).
 
 ## Setup
 
@@ -98,6 +100,26 @@ The server never writes, and it sends nothing off the machine.
 `--seat NAME` (or `OVERMIND_SEAT`) makes a seat the default and tells the model to boot as it in
 every conversation. Use it only in a client, or a client profile, that is dedicated to that seat.
 
+## Remote seats (cloud AIs)
+
+A cloud AI (a Grok Bot, for example) can be a seat through a remote MCP connector: a URL plus an
+`Authorization: Bearer <token>` header. Full design: [REMOTE.md](REMOTE.md).
+
+```
+overmind-mcp --issue-token nolan-mcp/Rook --seat Rook      # once per seat; prints the token once
+overmind-mcp --root "C:\Users\you\Documents\AI Team" --http 127.0.0.1:8765 --remote remote.json
+```
+
+- Stateless Streamable HTTP at `/mcp`, loopback only. A tunnel with a fixed hostname
+  ([remote/cloudflared.yml](remote/cloudflared.yml)) is the only way in.
+- One token per seat, kept in Windows Credential Manager (`token_file` on other systems), never
+  logged. The token decides the seat; every tool serves that seat only, and its boot loads no
+  imports from outside its own folder.
+- Writes: `board_note` on the seat's own rows and `gopher_set` for itself (both through
+  `_Team/team.py`), and `inbox_mark_read` on its own inbox.
+- Config: [remote/remote.example.json](remote/remote.example.json). Hosts other than loopback and
+  `allowed_hosts` get 403.
+
 ## The honest ceiling
 
 MCP is passive. The server answers when it is called and never speaks first. Outside Claude Code:
@@ -107,7 +129,8 @@ MCP is passive. The server answers when it is called and never speaks first. Out
 - **Nothing is injected before the first message.** The boot arrives because the model calls
   `boot`, prompted by the server's instructions and the one line above. A client that ignores
   server instructions needs that line.
-- **No writes yet.** Gopher registration, ledger rows and marking inbox entries READ need Phase 2.
+- **No writes over stdio.** Gopher registration, ledger rows and marking inbox entries READ need Phase 2.
+  A remote seat (`--http`) gets `board_note`, `gopher_set` and `inbox_mark_read` for itself only.
   A seat names the steps it skipped rather than pretending they ran.
 
 What it does fix: no more pasting boot layers, and no re-paste after a BOOT.md edit. Every client
@@ -120,5 +143,6 @@ reads the current file.
    Gopher rows. Rules enforced in code, not recalled.
 3. **Plugin integration:** release binaries built in CI, and a `/link` skill that installs the
    binary and writes each client's config.
-4. **Hosted, bring-your-own-storage:** the same server over HTTP, reading your own private GitHub
+4. **Hosted, bring-your-own-storage:** the same server over HTTP (remote seats on your own machine
+   ship now, see REMOTE.md), reading your own private GitHub
    repo. Only if phone access proves worth it. Nobody's data is stored on a server we run.

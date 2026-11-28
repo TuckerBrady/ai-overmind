@@ -1,0 +1,16 @@
+# Named Cloudflare tunnel for overmind-mcp remote seats (REMOTE.md, section 5).
+# Copy to ~/.cloudflared/config.yml and fill in the two placeholders.
+# One-time account steps, done by the human:
+#   cloudflared tunnel login
+#   cloudflared tunnel create nolan-mcp
+#   cloudflared tunnel route dns nolan-mcp mcp.<your-domain>
+# Then run it as a service so it survives reboots:
+#   cloudflared service install
+tunnel: nolan-mcp
+credentials-file: C:\Users\<you>\.cloudflared\<tunnel-id>.json
+ingress:
+  # Only the MCP endpoint is published; every other path is a 404 at the edge.
+  - hostname: mcp.<your-domain>
+    path: ^/mcp$
+    service: http://127.0.0.1:8765
+  - service: http_status:404

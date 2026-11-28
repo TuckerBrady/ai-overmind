@@ -1,0 +1,6 @@
+{
+  "allowed_hosts": ["mcp.example.com"],
+  "seats": [
+    { "seat": "Rook", "credential": "nolan-mcp/Rook" }
+  ]
+}
