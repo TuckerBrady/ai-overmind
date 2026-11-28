@@ -25,7 +25,7 @@ func splitCells(line string) []string {
 	var cur strings.Builder
 	for i := 0; i < len(line); i++ {
 		c := line[i]
-		if c == '\' && i+1 < len(line) && line[i+1] == '|' {
+		if c == 92 && i+1 < len(line) && line[i+1] == '|' {
 			cur.WriteByte('|')
 			i++
 			continue
