@@ -1,5 +1,6 @@
 // Package team reads an Overmind team root: seats, boot layers, the mission
-// board, inboxes and handoffs. It is read-only. Every path it opens is built
+// board, inboxes and handoffs. It writes one thing, a seat's INBOX.md READ
+// marks (MarkInboxRead); everything else is read-only. Every path it opens is built
 // from the team root plus a fixed file name, never from caller input, and is
 // resolved through symlinks and junctions before a containment check, so
 // nothing outside the root is ever read.
@@ -317,7 +318,22 @@ var importLine = regexp.MustCompile(`^@(\S+)$`)
 // file is inlined at most once, nesting stops at MaxImportDepth, every read
 // is capped at MaxFileBytes and the result at MaxOutputBytes.
 func (t *Team) Boot(s Seat) (string, error) {
-	x := &expander{t: t, visited: map[string]bool{}}
+	return t.boot(s, "")
+}
+
+// BootWithin is Boot with every import confined to the seat's own folder,
+// for a remote seat that may see nothing else on the machine. An import
+// from anywhere else is replaced by a "not loaded" marker.
+func (t *Team) BootWithin(s Seat) (string, error) {
+	dir, err := t.resolve(t.seatFile(s))
+	if err != nil {
+		return "", err
+	}
+	return t.boot(s, dir)
+}
+
+func (t *Team) boot(s Seat, limit string) (string, error) {
+	x := &expander{t: t, visited: map[string]bool{}, limit: limit}
 	out, err := x.expand(t.seatFile(s, "BOOT.md"), 0)
 	if err != nil {
 		return "", err
@@ -331,8 +347,9 @@ func (t *Team) Boot(s Seat) (string, error) {
 type expander struct {
 	t       *Team
 	visited map[string]bool
-	size    int  // bytes read so far
-	full    bool // an import was skipped because the output cap was reached
+	size    int    // bytes read so far
+	full    bool   // an import was skipped because the output cap was reached
+	limit   string // resolved folder every import must sit in; "" for the team root
 }
 
 func visitKey(real string) string {
@@ -388,6 +405,8 @@ func (x *expander) importOne(from, spec string, depth int) string {
 		return refuse(x.t.redactErr(err).Error())
 	case !within(x.t.real, real):
 		return refuse("outside the team root")
+	case x.limit != "" && !within(x.limit, real):
+		return refuse("outside this seat's folder (remote seat)")
 	case x.visited[visitKey(real)]:
 		return refuse("already imported above")
 	case x.size >= MaxOutputBytes:
@@ -399,4 +418,11 @@ func (x *expander) importOne(from, spec string, depth int) string {
 		return refuse(x.t.redactErr(err).Error())
 	}
 	return fmt.Sprintf("<!-- imported from %s -->\n%s\n<!-- end %s -->", spec, strings.TrimRight(body, "\n"), spec)
+}
+
+// File resolves a fixed path below the team root (for example
+// "_Team", "team.py") through links and junctions and refuses one that
+// lands outside the root. Callers pass constants, never caller input.
+func (t *Team) File(rel ...string) (string, error) {
+	return t.resolve(filepath.Join(append([]string{t.Root}, rel...)...))
 }

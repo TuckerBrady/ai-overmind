@@ -38,6 +38,20 @@ type config struct {
 	version     string // reported in the Engine line
 	defaultSeat string // the seat a call with no seat resolves to
 	pluginRoot  string // installed plugin folder, for the firmware hash check
+
+	// scope, when set, locks the server to one seat: the remote mode, where
+	// a bearer token decides the seat (REMOTE.md). Every tool serves that
+	// seat only, imports stay inside its folder, and the write tools appear.
+	scope *team.Seat
+	// writer runs team.py for the write tools; nil leaves board_note and
+	// gopher_set out.
+	writer teamWriter
+}
+
+// errScoped is what a scoped server says about any seat but its own. It
+// names no other seat, so the roster does not leak through an error.
+func errScoped(s team.Seat) error {
+	return fmt.Errorf("this connection is scoped to seat %s and can use no other seat", s.Name)
 }
 
 func newServer(t *team.Team, cfg config) (*mcp.Server, error) {
@@ -46,10 +60,27 @@ func newServer(t *team.Team, cfg config) (*mcp.Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	instr := instructions(seats, defaultSeat)
+	if cfg.scope != nil {
+		instr = scopedInstructions(*cfg.scope)
+	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "overmind", Title: "ai-overmind team engine", Version: cfg.version},
-		&mcp.ServerOptions{Instructions: instructions(seats, defaultSeat)})
+		&mcp.ServerOptions{Instructions: instr})
 
+	// seatOrDefault resolves a caller's seat argument. Scoped, an empty name
+	// is the scoped seat and any other seat is refused without saying which
+	// seats exist.
 	seatOrDefault := func(name string) (team.Seat, error) {
+		if cfg.scope != nil {
+			if strings.TrimSpace(name) == "" {
+				return *cfg.scope, nil
+			}
+			sv, err := t.Seat(name)
+			if err != nil || sv.Folder != cfg.scope.Folder {
+				return team.Seat{}, errScoped(*cfg.scope)
+			}
+			return sv, nil
+		}
 		if strings.TrimSpace(name) == "" {
 			name = defaultSeat
 		}
@@ -75,6 +106,9 @@ func newServer(t *team.Team, cfg config) (*mcp.Server, error) {
 		Name:        "roster",
 		Description: "List every seat on the team: name, role and folder.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
+		if cfg.scope != nil {
+			return jsonResult([]team.Seat{*cfg.scope})
+		}
 		seats, err := t.Seats()
 		if err != nil {
 			return nil, nil, redactErr(t, err)
@@ -87,7 +121,13 @@ func newServer(t *team.Team, cfg config) (*mcp.Server, error) {
 		Description: "Read the Active table of the mission board. With a seat, only rows that seat owns or is assigned. COMPLETE rows are left out unless all is true.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in boardArgs) (*mcp.CallToolResult, any, error) {
 		var seat *team.Seat
-		if strings.TrimSpace(in.Seat) != "" {
+		if cfg.scope != nil {
+			sv, err := seatOrDefault(in.Seat)
+			if err != nil {
+				return nil, nil, err
+			}
+			seat = &sv
+		} else if strings.TrimSpace(in.Seat) != "" {
 			sv, err := t.Seat(in.Seat)
 			if err != nil {
 				return nil, nil, redactErr(t, err)
@@ -174,8 +214,8 @@ func newServer(t *team.Team, cfg config) (*mcp.Server, error) {
 		if n, err := url.PathUnescape(name); err == nil {
 			name = n
 		}
-		seat, err := t.Seat(name)
-		if err != nil {
+		seat, err := seatOrDefault(name)
+		if err != nil || strings.TrimSpace(name) == "" {
 			return nil, mcp.ResourceNotFoundError(uri)
 		}
 		text, err := bootText(t, cfg, seat)
@@ -188,7 +228,7 @@ func newServer(t *team.Team, cfg config) (*mcp.Server, error) {
 	s.AddPrompt(&mcp.Prompt{
 		Name:        "boot",
 		Description: "Boot this conversation as a team seat.",
-		Arguments:   []*mcp.PromptArgument{{Name: "seat", Description: "Seat name, for example T-Bot", Required: defaultSeat == ""}},
+		Arguments:   []*mcp.PromptArgument{{Name: "seat", Description: "Seat name, for example T-Bot", Required: defaultSeat == "" && cfg.scope == nil}},
 	}, func(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
 		seat, err := seatOrDefault(req.Params.Arguments["seat"])
 		if err != nil {
@@ -206,6 +246,9 @@ func newServer(t *team.Team, cfg config) (*mcp.Server, error) {
 		}, nil
 	})
 
+	if cfg.scope != nil {
+		addWriteTools(s, t, cfg)
+	}
 	return s, nil
 }
 
@@ -249,11 +292,18 @@ func instructions(seats []team.Seat, defaultSeat string) string {
 // identity (CONTRACT 7.7): an optional WARNING line, and the Engine line
 // last. The whole text stays inside team.MaxOutputBytes.
 func bootText(t *team.Team, cfg config, seat team.Seat) (string, error) {
-	boot, err := t.Boot(seat)
+	boot, note := "", runtimeNote
+	var err error
+	if cfg.scope != nil {
+		boot, err = t.BootWithin(seat)
+		note = remoteRuntimeNote(cfg.writer != nil)
+	} else {
+		boot, err = t.Boot(seat)
+	}
 	if err != nil {
 		return "", redactErr(t, err)
 	}
-	tail := "\n\n" + runtimeNote + "\n" + engineLines(cfg)
+	tail := "\n\n" + note + "\n" + engineLines(cfg)
 	return team.Cap(strings.TrimRight(boot, "\n"), team.MaxOutputBytes-len(tail)) + tail, nil
 }
 
