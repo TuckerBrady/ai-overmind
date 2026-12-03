@@ -14,16 +14,23 @@
 #      prints a "TWIN-GUARD ALERT: protected file changed during twin command:
 #      <relpath>" line as additionalContext and appends it to
 #      <team-root>/_twin-guard.log; a missing record prints "TWIN-GUARD ALERT:
-#      snapshot missing". It never restores: another session may have written
-#      the same file legitimately in that window. _claims/ is excluded, because
+#      snapshot missing", and a Pre cut off by the hook's timeout (its marker
+#      still says "start") prints "TWIN-GUARD ALERT: snapshot over time"
+#      (A-49). The root's own _twin-guard.log is recorded by size and the hash
+#      of that many leading bytes: it may grow by lines in the guard's own
+#      form (every guard appends to it), but a shrink, removal, rewrite or any
+#      other append alerts (A-49). It never
+#      restores: another session may have written the same file legitimately
+#      in that window. _claims/ is excluded, because
 #      TARS rewrites it every turn. Write and Edit are not snapshotted; they are
 #      denied by path before they run. Team root: the outermost folder holding
 #      a live MISSION_BOARD.md (not a RETIRED BRIDGE COPY) among the cwd, the
 #      session's project dir, and up to three folders above each (A-37 B2);
 #      with none in reach, only the pre-check runs, and a Post
 #      that finds a root the Pre did not alerts (A-33 S-2). The walk prunes
-#      drafts/, .git/, node_modules/ and any repo clone (a folder holding .git),
-#      except a folder that also holds a BOOT.md (a seat kept in git): there
+#      drafts/, .git/, node_modules/, the Python folders site-packages/,
+#      __pycache__/, .venv/ and venv/ (A-49), and any repo clone (a folder
+#      holding .git), except a folder that also holds a BOOT.md (a seat kept in git): there
 #      only the .git is pruned (A-33 S-1). A Pre snapshot over 5 s is logged as
 #      "detector over budget" (the hook has 10 s; output after a timeout is
 #      discarded).
@@ -335,12 +342,16 @@ else HASH="cksum"; fi
 
 # listing ROOT FILE -> FILE gets one line per candidate under ROOT, from one
 # walk: "F <path>" a protected file, "G <path>" a .git (file or folder),
-# "D <path>" a claim or ID folder. Pruned by name: .git, node_modules, drafts
-# and _claims (TARS's).
+# "D <path>" a claim or ID folder. Pruned by name: .git, node_modules, drafts,
+# _claims (TARS's), and the Python environment folders site-packages,
+# __pycache__, .venv and venv: a Python venv kept under the team root held
+# 133k of the 140k files the walk visited and made the Pre snapshot outrun the
+# hook's timeout (A-49). No team file lives under those names, and a name a
+# twin can't give an existing team folder (mv of one is denied) can't hide it.
 listing() {
   case ${OSTYPE:-} in
     darwin*|*bsd*)
-      find "$1" \( -name node_modules -o -name drafts -o -name _claims \) -prune -o \
+      find "$1" \( -name node_modules -o -name drafts -o -name _claims -o -name site-packages -o -name __pycache__ -o -name .venv -o -name venv \) -prune -o \
         -name .git -prune -exec printf 'G %s\n' {} + -o \
         -type f \( -iname INBOX.md -o -iname 'HANDOFF*.md' -o -iname BOOT.md -o -iname CLAUDE.md \
            -o -iname 'WORKING_WITH_*.md' -o -iname 'mission-complete*.md' -o -iname GOPHER_REGISTRY.md \
@@ -349,7 +360,7 @@ listing() {
         -type d \( -path '*/.go-claim/*' -o -path '*/_ids/*' \) -exec printf 'D %s\n' {} + > "$2" 2>/dev/null ;;
     *)
       # GNU find prints the lines itself: no printf process per batch.
-      find "$1" \( -name node_modules -o -name drafts -o -name _claims \) -prune -o \
+      find "$1" \( -name node_modules -o -name drafts -o -name _claims -o -name site-packages -o -name __pycache__ -o -name .venv -o -name venv \) -prune -o \
         -name .git -printf 'G %p\n' -prune -o \
         -type f \( -iname INBOX.md -o -iname 'HANDOFF*.md' -o -iname BOOT.md -o -iname CLAUDE.md \
            -o -iname 'WORKING_WITH_*.md' -o -iname 'mission-complete*.md' -o -iname GOPHER_REGISTRY.md \
@@ -377,7 +388,7 @@ SNAP='
   FILENAME == ref {
     if ($1 == "root") next
     k = $0; sub(/^[^ ]+ /, "", k)
-    if ($1 == "dir") rdir[k] = 1; else rh[k] = $1
+    if ($1 == "dir") rdir[k] = 1; else if ($1 != "log") rh[k] = $1
     next
   }
   # sha256sum escapes a name holding a backslash or a line feed: the line
@@ -416,6 +427,9 @@ SNAP='
       while (length(d) > length(root)) { if (d in pr) { skip = 1; break }; d = dirn(d) }
       if (skip) continue
       rel = substr(p, length(root) + 2)
+      # The log at the root is recorded apart, by size and prefix (logrec), so
+      # appends by the guard itself never count as a change (A-49).
+      if (typ[i] == "F" && rel == "_twin-guard.log") continue
       if (typ[i] == "D") { m++; ed[m] = "dir " rel; er[m] = rel; ek[m] = "dir"; continue }
       if (pass == 1) { if (!(p in hh)) print p; continue }
       h = (p in hh) ? hh[p] : "unreadable"
@@ -489,7 +503,7 @@ recheck() {
   [ "$HASH" = cksum ] && ck=1
   IFS= read -r r < "$sf"; r=${r#root }
   # shellcheck disable=SC2086
-  awk -v r="$r" 'FNR > 1 && $1 != "dir" { p = $0; sub(/^[^ ]+ /, "", p); print r "/" p }' "$sf" |
+  awk -v r="$r" 'FNR > 1 && $1 != "dir" && $1 != "log" { p = $0; sub(/^[^ ]+ /, "", p); print r "/" p }' "$sf" |
     tr '\n' '\000' | xargs -0 -r $HASH > "$hf" 2>/dev/null
   SNAPOUT=$(awk -v r="$r" -v ck="$ck" '
     function unesc(p,   o, i, c) {
@@ -501,7 +515,7 @@ recheck() {
       }
       return o
     }
-    FILENAME == ARGV[1] { if (FNR == 1 || $1 == "dir") next; k = $0; sub(/^[^ ]+ /, "", k); old[k] = $1; next }
+    FILENAME == ARGV[1] { if (FNR == 1 || $1 == "dir" || $1 == "log") next; k = $0; sub(/^[^ ]+ /, "", k); old[k] = $1; next }
     {
       e = 0; if (substr($0, 1, 1) == "\\") { e = 1; $0 = substr($0, 2) }
       if (ck) { h = $1 ":" $2; p = $0; sub(/^[^ ]+ [^ ]+ /, "", p) }
@@ -511,6 +525,57 @@ recheck() {
     }
     END { for (k in old) if (!(k in now) || "" now[k] != "" old[k]) print "C " k }' "$sf" "$hf")
 }
+
+# The guard's own log, <root>/_twin-guard.log (A-49). Every guard appends to
+# it, this one included (an over-budget note, another twin's alert), so a
+# plain hash made any twin call that overlapped a log write read as a change
+# and quarantined it. The log is recorded instead as "log SIZE HASH", the hash
+# of its first SIZE bytes: at Post it may have grown, but it may not be
+# shorter, gone, or different in those first SIZE bytes, and what was added
+# must be whole lines in the form logline writes. A twin that strips, edits or
+# pads the log is still caught; the guard's own appends are never a change.
+# logrec ROOT -> LOGREC "SIZE HASH", or "none" when there is no log.
+logrec() {
+  local f="$1/_twin-guard.log" sz h
+  LOGREC=none
+  [ -f "$f" ] || return 0
+  sz=$(wc -c < "$f" 2>/dev/null); sz=${sz//[!0-9]/}
+  [ -n "$sz" ] || { LOGREC="0 unreadable"; return 0; }
+  # shellcheck disable=SC2086
+  h=$(head -c "$sz" "$f" 2>/dev/null | $HASH); h=${h%% *}
+  LOGREC="$sz ${h:-unreadable}"
+}
+# logcheck SNAPFILE -> LOGBAD set to a reason when the root's log shrank, went
+# missing or had its recorded prefix rewritten; empty otherwise.
+logcheck() {
+  local sf=$1 r="" k="" sz="" h="" now2 f nh add l
+  LOGBAD=""
+  IFS= read -r r < "$sf"; r=${r#root }
+  while read -r k sz h; do
+    [ "$k" = log ] && break
+  done < "$sf"
+  [ "$k" = log ] && [ -n "$sz" ] || return 0
+  f="$r/_twin-guard.log"
+  if [ ! -f "$f" ]; then LOGBAD="removed"; return 0; fi
+  now2=$(wc -c < "$f" 2>/dev/null); now2=${now2//[!0-9]/}
+  if [ -z "$now2" ] || [ "$now2" -lt "$sz" ]; then LOGBAD="shrank from $sz to ${now2:-?} bytes"; return 0; fi
+  # shellcheck disable=SC2086
+  nh=$(head -c "$sz" "$f" 2>/dev/null | $HASH); nh=${nh%% *}
+  [ "$nh" = "$h" ] || { LOGBAD="its first $sz bytes were rewritten"; return 0; }
+  # What was appended must be whole lines in the form logline writes: a twin
+  # that appends anything else (or a partial line) is still reported.
+  [ "$now2" -gt "$sz" ] || return 0
+  if [ $((now2 - sz)) -gt 262144 ]; then LOGBAD="it grew by $((now2 - sz)) bytes during one call"; return 0; fi
+  add=$(tail -c +"$((sz + 1))" "$f" 2>/dev/null; printf x); add=${add%x}
+  case $add in *"$nl") ;; *) LOGBAD="a partial line was appended"; return 0 ;; esac
+  while IFS= read -r l; do
+    [[ $l =~ $re_logl ]] || { LOGBAD="a line the guard did not write was appended"; return 0; }
+  done <<EOF
+${add%"$nl"}
+EOF
+}
+# A line as logline writes it (A-49).
+re_logl='^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} agent=[A-Za-z0-9_-]* id=[A-Za-z0-9_-]* tool_use=[A-Za-z0-9_-]* TWIN-GUARD (ALERT|NOTE): '
 
 # logline ROOTS MSG -> append MSG to <root>/_twin-guard.log for each root
 # listed (one per line; duplicates once).
@@ -562,6 +627,13 @@ if [ "$event" != PreToolUse ]; then
   done
   if [ -n "$missing" ]; then
     for sf in ${sfs[@]+"${sfs[@]}"}; do : > "$sf"; done; : > "$snapfile"; : > "$busy"
+    # Pre writes "start <callid>" before it snapshots and "ok <callid>" after:
+    # a marker still at start means the Pre was cut off by the hook's timeout
+    # (A-49), which is said as such rather than as a missing snapshot.
+    if [ "$mark" = "start $callid" ]; then
+      alert "$TROOTS$sroots" "$event" "TWIN-GUARD ALERT: snapshot over time for this twin command (the Pre check outran the hook's timeout); protected files were not checked"
+      exit 0
+    fi
     alert "$TROOTS$sroots" "$event" "TWIN-GUARD ALERT: snapshot missing for this twin command; protected files were not checked"
     exit 0
   fi
@@ -570,6 +642,12 @@ if [ "$event" != PreToolUse ]; then
   #    outrun the hook's timeout, and the log keeps what was found (A-38 P1).
   msgs=() seenc=$nl
   for sf in "${sfs[@]}"; do
+    logcheck "$sf"
+    if [ -n "$LOGBAD" ]; then
+      m="TWIN-GUARD ALERT: protected file changed during twin command: _twin-guard.log ($LOGBAD; only the guard's own appends are allowed)"
+      seenc="${seenc}_twin-guard.log$nl"; msgs+=("$m")
+      logline "$root$nl$sroots" "$m"
+    fi
     recheck "$sf" "$sf.r"
     while IFS= read -r rel; do
       case $rel in 'C '?*) ;; *) continue ;; esac
@@ -589,9 +667,6 @@ EOF
       case $rel in 'C '?*) ;; *) continue ;; esac
       rel=${rel#C }
       case $seenc in *"$nl$rel$nl"*) continue ;; esac
-      # This Post's own first-pass log line can create a root's log; the
-      # first pass already compared every log that Pre recorded (A-44).
-      [ "$rel" = _twin-guard.log ] && [ "$nlog" -gt 0 ] && continue
       seenc="$seenc$rel$nl"
       msgs+=("TWIN-GUARD ALERT: protected file changed during twin command: $rel")
     done <<EOF
@@ -887,13 +962,18 @@ if [ -z "$root" ]; then
   exit 0
 fi
 printf 'pre %s\n' "$now" > "$gdir/$callid.busy"
+printf 'start %s\n' "$callid" > "$markfile"
 t0=$SECONDS
 i=0
 while IFS= read -r r; do
   [ -n "$r" ] || continue
   i=$((i + 1)); [ $i -le 16 ] || break
   sf=$snapfile; [ $i -gt 1 ] && sf="$snapfile.$i"
+  # The log first, then the walk: a log line appended during the walk lands
+  # after the recorded prefix.
+  logrec "$r"
   snapshot pre "$r" /dev/null "$sf"
+  [ "$LOGREC" = none ] || printf 'log %s\n' "$LOGREC" >> "$sf"
 done <<EOF
 $TROOTS
 EOF

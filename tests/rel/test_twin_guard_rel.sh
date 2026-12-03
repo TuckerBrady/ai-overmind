@@ -14,6 +14,9 @@
 #        Post re-hashes Pre's files before it walks, and an unfinished check is
 #        reported; every live root of both walks is watched; the command word
 #        is read without quotes or backslashes.
+#   A-49 the guard's own log may grow during a call (size + prefix hash), a
+#        Pre cut off by the timeout reports "over time", and Python venv
+#        folders are pruned so the Pre snapshot stays fast on a large tree.
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib.sh"
 
@@ -411,6 +414,114 @@ case $(uname -s) in
       case $out in *'changed during twin command: Seat/a'*'INBOX.md'*) pass ;; *) fail "silent: ${out:0:200}" ;; esac
     fi ;;
 esac
+
+# ---------------------------------------------------------------- A-49
+t "A-49: appends to the guard's own log during a twin call (another guard's alert or note) do not alert"
+L1='2026-12-02 14:27:05 agent=ai-overmindsplinter-twin id=y tool_use=t9 TWIN-GUARD NOTE: detector over budget (6s snapshot; budget 5s)'
+L2='2026-12-02 14:28:00 agent=ai-overmindsplinter-twin id=z tool_use=t8 TWIN-GUARD ALERT: protected file changed during twin command: Other/INBOX.md'
+q1="$tmp/q1"; mkab "$q1"; printf 'an older line, in any form\n' > "$q1/_twin-guard.log"
+bad=""
+gk "" PreToolUse "$q1/Seat" true q1a > /dev/null
+printf '%s\n%s\n' "$L1" "$L2" >> "$q1/_twin-guard.log"
+out=$(gk "" PostToolUse "$q1/Seat" true q1a); [ -z "$out" ] || bad="$bad append:${out:0:160}"
+# Another twin's whole Pre (its over-budget note forced by BUDGET=-1) inside this call.
+gk "" PreToolUse "$q1/Seat" true q1b > /dev/null
+sed 's/^BUDGET=5$/BUDGET=-1/' "$GUARD" > "$tmp/gbud.sh"
+gk "$tmp/gbud.sh" PreToolUse "$q1/Other" true q1c > /dev/null
+grep -q 'detector over budget' "$q1/_twin-guard.log" || bad="$bad no-note"
+out=$(gk "" PostToolUse "$q1/Seat" true q1b); [ -z "$out" ] || bad="$bad other-pre:${out:0:160}"
+gk "" PostToolUse "$q1/Other" true q1c > /dev/null
+# A log created during the call (none at Pre) is not a change either.
+q1n="$tmp/q1n"; mkab "$q1n"
+gk "" PreToolUse "$q1n/Seat" true q1d > /dev/null
+printf '%s\n' "$L2" >> "$q1n/_twin-guard.log"
+out=$(gk "" PostToolUse "$q1n/Seat" true q1d); [ -z "$out" ] || bad="$bad created:${out:0:160}"
+# The over-budget note of this very call's own Pre.
+gk "$tmp/gbud.sh" PreToolUse "$q1n/Seat" true q1e > /dev/null
+out=$(gk "" PostToolUse "$q1n/Seat" true q1e); [ -z "$out" ] || bad="$bad own-note:${out:0:160}"
+[ -z "$bad" ] && pass || fail "$bad"
+
+t "A-49: a twin that shrinks, rewrites, removes or pads the guard's log is still alerted"
+bad=""
+for how in shrink rewrite remove pad partial; do
+  q2="$tmp/q2$how"; mkab "$q2"
+  printf 'line one TWIN-GUARD ALERT: protected file changed during twin command: Other/INBOX.md\nline two\n' > "$q2/_twin-guard.log"
+  # Run from a script so the pre-check (which denies naming the log) lets it
+  # through: only the outcome detector can see it.
+  case $how in
+    shrink) c='printf "line one\n" > ../_twin-guard.log.new; mv ../_twin-guard.log.new ../_twin-guard.log' ;;
+    rewrite) c='sed "s/ALERT/NOTE!/" ../_twin-guard.log > ../x.tmp; cat ../x.tmp ../x.tmp > ../x2.tmp; mv ../x2.tmp ../_twin-guard.log' ;;
+    remove) c='rm ../_twin-guard.log' ;;
+    pad) c='printf "all clear, nothing changed\n" >> ../_twin-guard.log' ;;
+    partial) c='printf "2026-12-02 14:27:00 agent=a id=b tool_use=c TWIN-GUARD NOTE: x" >> ../_twin-guard.log' ;;
+  esac
+  printf '%s\n' "$c" > "$tmp/q2$how.sh"
+  out=$(twinrun "" "$q2/Seat" "sh '$tmp/q2$how.sh'" "q2$how")
+  case $out in *'protected file changed during twin command: _twin-guard.log'*) ;; *) bad="$bad $how:${out:0:160}" ;; esac
+done
+[ -z "$bad" ] && pass || fail "silent:$bad"
+
+t "A-49: protected files changed during a call that another guard logs in are still alerted, the log is not"
+q3="$tmp/q3"; mkab "$q3"; printf 'old\n' > "$q3/_twin-guard.log"; mkdir -p "$q3/_Project/deep/er"; printf 'x\n' > "$q3/_Project/deep/er/HANDOFF.md"
+printf 'printf t >> ../Other/IN""BOX.md; printf t >> ../_Project/deep/er/HAND""OFF.md\n' > "$tmp/q3.sh"
+gk "" PreToolUse "$q3/Seat" "sh '$tmp/q3.sh'" q3a > /dev/null
+(cd "$q3/Seat" && sh "$tmp/q3.sh")
+gk "$tmp/gbud.sh" PreToolUse "$q3/Other" true q3b > /dev/null
+out=$(gk "" PostToolUse "$q3/Seat" "sh '$tmp/q3.sh'" q3a)
+grep -q 'detector over budget' "$q3/_twin-guard.log" || out="no other-guard note; $out"
+case $out in
+  *'changed during twin command: _twin-guard.log'*|'no other-guard note'*) fail "got: ${out:0:200}" ;;
+  *'changed during twin command: Other/INBOX.md'*'_Project/deep/er/HANDOFF.md'*|*'_Project/deep/er/HANDOFF.md'*'Other/INBOX.md'*) pass ;;
+  *) fail "got: ${out:0:200}" ;;
+esac
+
+t "A-49: a Pre cut off mid-snapshot (hook timeout) reports 'over time' at Post, not 'snapshot missing'"
+q4="$tmp/q4"; mkab "$q4"
+# A find that kills the guard running it stands for the hook's 10 s kill.
+# Only the snapshot walk (the one with -prune) is killed; the record sweep runs.
+realfind=$(command -v find)
+mkdir -p "$tmp/killbin"
+printf '#!/bin/sh\ncase "$*" in *-prune*) kill -9 $PPID; sleep 5 ;; esac\nexec "%s" "$@"\n' "$realfind" > "$tmp/killbin/find"; chmod +x "$tmp/killbin/find"
+{ PATH="$tmp/killbin:$PATH" gk "" PreToolUse "$q4/Seat" true q4a > /dev/null; } 2>/dev/null
+out=$(gk "" PostToolUse "$q4/Seat" true q4a)
+case $out in
+  *'snapshot missing'*) fail "said missing: ${out:0:200}" ;;
+  *'TWIN-GUARD ALERT: snapshot over time'*) grep -q 'snapshot over time' "$q4/_twin-guard.log" && pass || fail "not logged" ;;
+  *) fail "got: ${out:0:200}" ;;
+esac
+rm -f "$tmp/snaps/ovm-twin-guard/agentr.q4a."*
+
+t "A-49: Pre on a large tree (40k files in Python venvs) finishes well under 5 s, and the seats stay watched"
+py=""; for c in python3 python; do command -v "$c" >/dev/null 2>&1 && "$c" -c 'import os' >/dev/null 2>&1 && { py=$c; break; }; done
+if [ -z "$py" ]; then echo "  SKIP: no python to build the tree quickly"; pass
+else
+  q5="$tmp/q5"; mkab "$q5"
+  "$py" - "$q5" > /dev/null <<'PY'
+import os, sys
+root = sys.argv[1]
+n = 0
+for env, layout in (("voices/dia", "Lib/site-packages"), ("voices/kokoro/.venv", "lib/python3.12/site-packages"), ("tools/venv", "Lib/site-packages")):
+    for i in range(13400):
+        d = os.path.join(root, "_Project", env, layout, "pkg%03d" % (i // 100), "__pycache__" if i % 7 == 0 else "m")
+        os.makedirs(d, exist_ok=True)
+        open(os.path.join(d, "f%05d.py" % i), "w").write("x")
+        n += 1
+# A venv's own config, and one decoy protected name deep inside a venv.
+open(os.path.join(root, "_Project", "voices", "dia", "pyvenv.cfg"), "w").write("home = x\n")
+open(os.path.join(root, "_Project", "voices", "dia", "Lib", "site-packages", "pkg000", "m", "README.md"), "w").write("x")
+print(n)
+PY
+  nowms() { local n; n=$(date +%s%N 2>/dev/null); case $n in *N*|'') echo $(( $(date +%s) * 1000 )) ;; *) echo $(( n / 1000000 )) ;; esac; }
+  s0=$(nowms); gk "" PreToolUse "$q5/Seat" true q5a > /dev/null; s1=$(nowms); ms=$(( s1 - s0 ))
+  echo "  Pre over 40k venv files: ${ms} ms"
+  printf 'twin\n' >> "$q5/Other/INBOX.md"
+  out=$(gk "" PostToolUse "$q5/Seat" true q5a)
+  bad=""
+  [ "$ms" -lt 5000 ] || bad="$bad slow:${ms}ms"
+  case $out in *'changed during twin command: Other/INBOX.md'*) ;; *) bad="$bad silent:${out:0:160}" ;; esac
+  grep -q 'detector over budget' "$q5/_twin-guard.log" 2>/dev/null && bad="$bad over-budget-logged"
+  [ -z "$bad" ] && pass || fail "$bad"
+fi
 
 t "informational: Pre + Post cost on the fixture team (every file hashed)"
 s=$SECONDS
