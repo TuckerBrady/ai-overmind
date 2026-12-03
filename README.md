@@ -1,4 +1,4 @@
-# ai-overmind v5.1.0
+# ai-overmind v5.1.1
 
 **Build and run a personal AI team. One command and your Overmind wakes up.**
 
@@ -7,6 +7,14 @@ The Overmind is a Claude-powered team builder and persistent AI manager. Install
 Eleven capabilities work out of the box: **team building**, **handoffs**, **dispatch**, **splinter twins**, the **mission board**, **inboxes**, **TARS** — the turn hook that tells you, before every message, when work lands, an inbox fills, a Collective post arrives, or a checkpoint is due — **the Collective** — coordination between multiple Overminds in one org, over a shared folder, no server required — **`/status`**, one command for live mission state in any session, **`/initiative`**, a dial for how much the team does before asking you, and **`/diagnostic`**, which verifies the whole installation and tells you how to fix whatever it finds.
 
 ---
+
+## What's New in v5.1.1
+
+**The twin guard stops quarantining twins for its own bookkeeping.** A fix to `hooks/twin-guard.sh`; every file it protected is still protected.
+
+- **No more alerts on the guard's own log.** Every guard appends to `_twin-guard.log`, so any twin call that overlapped a log line (another twin's alert, an over-budget note) read as a changed protected file and was quarantined. The log is now checked by size and by the hash of what it held before the call: it may grow by the guard's own lines, but a twin that shrinks, removes, rewrites or pads it is still caught.
+- **A fast snapshot.** The walk before each twin Bash call skipped `drafts/`, `.git/` and `node_modules/` but walked Python environments, and one team root held 133k venv files: the snapshot took 4 to 9 s and outran the hook's 10 s when two twins started at once. It now also skips `site-packages/`, `__pycache__/`, `.venv/` and `venv/`, and takes well under a second on that tree.
+- **A clear timeout report.** A check cut off by the hook's timeout now says `snapshot over time`, not `snapshot missing`.
 
 ## What's New in v5.1.0
 
