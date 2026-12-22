@@ -26,6 +26,9 @@ finish() {
 }
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/ovm.XXXXXX") || exit 1
+# The real path, as Claude Code resolves a working directory: macOS has a
+# symlinked, slash-ended TMPDIR.
+tmp=$(cd -P "$tmp" && pwd -P) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp" || exit 1
 export LC_ALL=C TZ=UTC
@@ -125,8 +128,9 @@ S() { "$B" "$SHARPEN" "$@"; }
 slug_of() {
   local p=$1
   if command -v cygpath >/dev/null 2>&1; then p=$(LC_ALL=C.UTF-8 cygpath -w "$p"); p=${p#'\\?\'}; fi
-  # One "-" per UTF-16 code unit: a 4-byte character is two, any other is one.
-  printf '%s\n' "$p" | awk '{ gsub(/[\360-\367]/, "--"); gsub(/[\200-\277]/, ""); gsub(/[^A-Za-z0-9]/, "-"); printf "%s", $0 }'
+  # Claude Code's rule, taken from the helper (R14 pins it to fixed vectors).
+  eval "$(sed -n '/^claude_name() {/,/^}/p' "$SHARPEN")"
+  claude_name "$p"
 }
 # skey SEAT: the state folder name sharpen uses for a seat.
 skey() {

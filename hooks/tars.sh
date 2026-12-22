@@ -667,6 +667,31 @@ shoff() { # RE: true when a WORKING_WITH file matches it in its first 40 lines
 # the transcript. Inside a repository Claude Code keys memory on the repository:
 # its main folder's path with every other character a "-", beside the
 # transcript's folder.
+# claude_name PATH: the same rule as sharpen.sh's (a test holds them equal).
+claude_name() {
+  printf '%s' "$1" | od -An -v -tu1 | awk '
+    function unit(c) {
+      h = (h * 31 + c) % 4294967296
+      if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)) s = s sprintf("%c", c)
+      else s = s "-"
+    }
+    { for (i = 1; i <= NF; i++) B[n++] = $i + 0 }
+    END {
+      for (i = 0; i < n; i += k) {
+        c = B[i]; k = 1
+        if (c >= 240) { c -= 240; k = 4 } else if (c >= 224) { c -= 224; k = 3 } else if (c >= 192) { c -= 192; k = 2 }
+        for (j = 1; j < k; j++) c = c * 64 + B[i + j] - 128
+        if (c > 65535) { c -= 65536; unit(55296 + int(c / 1024)); unit(56320 + c % 1024) } else unit(c)
+      }
+      if (length(s) > 200) {
+        if (h >= 2147483648) h = 4294967296 - h
+        t = ""
+        do { t = substr("0123456789abcdefghijklmnopqrstuvwxyz", h % 36 + 1, 1) t; h = int(h / 36) } while (h > 0)
+        s = substr(s, 1, 200) "-" t
+      }
+      printf "%s", s
+    }'
+}
 memory_index() {
   local ds=${tp%/*} d=$cwd g="" main=""
   case $d in //*) d="" ;; esac
@@ -679,12 +704,16 @@ memory_index() {
     fi
     case $d in */*) d=${d%/*} ;; *) d="" ;; esac
   done
-  # One "-" per UTF-16 code unit, as Claude Code names the folder.
-  case $main in
-    '') ;;
-    *[!\ -~]*) ds=${ds%/*}/$(printf '%s\n' "$main" | awk '{ gsub(/[\360-\367]/, "--"); gsub(/[\200-\277]/, ""); gsub(/[^A-Za-z0-9]/, "-"); printf "%s", $0 }') ;;
-    *) ds=${ds%/*}/${main//[^A-Za-z0-9]/-} ;;
-  esac
+  # As Claude Code names the folder: plain names need no fork; a non-ASCII or
+  # over-long one goes through claude_name, which hashes the Windows form.
+  if [ -n "$main" ]; then
+    case $main in [A-Za-z]:*) main=${main//\//\\} ;; esac
+    case $main in
+      *[!\ -~]*) ds=${ds%/*}/$(claude_name "$main") ;;
+      *) if (( ${#main} > 200 )); then ds=${ds%/*}/$(claude_name "$main")
+         else ds=${ds%/*}/${main//[^A-Za-z0-9]/-}; fi ;;
+    esac
+  fi
   mem=$ds/memory/MEMORY.md
 }
 sharpen_check() {
@@ -699,7 +728,10 @@ sharpen_check() {
     if num "$lf" 12 && (( now >= lf && now - lf < 600 )); then
       :
     else
-      both=$(date -d "@$now" '+%Y%m%d %G%V' 2>/dev/null) || both=$(date -r "$now" '+%Y%m%d %G%V' 2>/dev/null)
+      case $OSTYPE in
+        darwin* | *bsd*) both=$(date -r "$now" '+%Y%m%d %G%V' 2>/dev/null) || both=$(date -d "@$now" '+%Y%m%d %G%V' 2>/dev/null) ;;
+        *) both=$(date -d "@$now" '+%Y%m%d %G%V' 2>/dev/null) || both=$(date -r "$now" '+%Y%m%d %G%V' 2>/dev/null) ;;
+      esac
       day=${both%% *} week=${both#* }
       { printf '%s %s %s\n' "$now" "$day" "$week" > "$st/sharpfork"; } 2>/dev/null
     fi

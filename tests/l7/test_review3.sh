@@ -144,4 +144,35 @@ out=$(H undone)
 case $out in *'Always use tabs.'*) pass ;; *) fail "rule missing: $out" ;; esac
 case $out in *'name:'*|*'metadata:'*|*'description:'*|*---*) fail "header lines: $out" ;; *) pass ;; esac
 
+t "R14 past 200 characters the name is cut and hashed, as Claude Code does"
+tail=$(printf 'a%.0s' {1..230})$'\xc3\xa9\xf0\xa0\xae\xb7z'
+if command -v cygpath >/dev/null 2>&1; then p='C:\x\'$tail; want=a-wikqkl; else p=/x/$tail; want=a-s0otlu; fi
+s=$(S slug "$p")
+expect "length ${#s}: ${s:199}" test "${s:199}" = "$want"
+
+t "R15 a seat given by another spelling or without cygpath is the same seat"
+printf 'command() { if [ "$1" = -v ] && [ "$2" = cygpath ]; then return 1; fi; builtin command "$@"; }\n' > "$tmp/nocyg.sh"
+mkdir -p "$tmp/r15/Seat"
+clean=$(cd -P "$tmp/r15/Seat" && pwd -P)
+want="$SHARPEN_PROJECTS/$(printf '%s' "$clean" | sed 's/[^A-Za-z0-9]/-/g')"
+mkdir -p "$want"
+for spell in "$clean" "${clean%/Seat}//Seat" "${clean%/Seat}/./Seat/" "$clean/../Seat"; do
+  got=$(BASH_ENV="$tmp/nocyg.sh" S memdir --seat "$spell" 2>&1)
+  expect "$spell: $got" test "$got" = "$want/memory"
+done
+
+t "R16 the fork path runs one date on BSD, not a failing GNU call first"
+mkdir -p "$tmp/bsd"
+printf '#!/bin/sh\necho date >> "$SHIMLOG"\n[ "$1" = -d ] && exit 1\nif [ "$1" = -r ]; then e=$2; shift 2; exec "%s" -d "@$e" "$@"; fi\nexec "%s" "$@"\n' "$(command -v date)" "$(command -v date)" > "$tmp/bsd/date"; chmod +x "$tmp/bsd/date"
+mkteam "$tmp/r16"; export SHIMLOG="$tmp/r16.log"; : > "$SHIMLOG"; TH="$tmp/th16"
+out=$(OSTYPE=darwin24 HOOKPATH="$tmp/bsd:$SYSPATH" TARS_SHARPEN_DATE=fork TARS_NOW=$NOW hook r16 "$tmp/r16/Nash - Developer")
+n=$(grep -cx date "$SHIMLOG")
+expect "date calls: $n" test "$n" = 1
+case $out in *'daily sharpening due'*) pass ;; *) fail "no day worked out: $out" ;; esac
+
+t "R17 the hook and the helper name folders the same way"
+one=$(sed -n '/^claude_name() {/,/^}/p' "$SHARPEN" | tr -d '\r')
+two=$(sed -n '/^claude_name() {/,/^}/p' "$repo/hooks/tars.sh" | tr -d '\r')
+expect "the two copies differ" test -n "$one" -a "$one" = "$two"
+
 finish

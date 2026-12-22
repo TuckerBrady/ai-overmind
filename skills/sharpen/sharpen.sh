@@ -228,13 +228,48 @@ cyg() {
   out=${out#'\\?\'}
   printf '%s' "${out#'//?/'}"
 }
-# slug PATH: the folder name Claude Code gives PATH: one "-" for every UTF-16
-# code unit that is not an ASCII letter or digit (a 4-byte character is two).
-# Where cygpath exists the Windows form is slugged (/c/Users/x is C--Users-x).
+# claude_name TEXT: Claude Code's project folder name for a path: one "-" for
+# every UTF-16 code unit that is not an ASCII letter or digit (a 4-byte
+# character is two) and, past 200, the first 200 plus "-" and the base-36 hash
+# of the whole path.
+claude_name() {
+  printf '%s' "$1" | od -An -v -tu1 | awk '
+    function unit(c) {
+      h = (h * 31 + c) % 4294967296
+      if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)) s = s sprintf("%c", c)
+      else s = s "-"
+    }
+    { for (i = 1; i <= NF; i++) B[n++] = $i + 0 }
+    END {
+      for (i = 0; i < n; i += k) {
+        c = B[i]; k = 1
+        if (c >= 240) { c -= 240; k = 4 } else if (c >= 224) { c -= 224; k = 3 } else if (c >= 192) { c -= 192; k = 2 }
+        for (j = 1; j < k; j++) c = c * 64 + B[i + j] - 128
+        if (c > 65535) { c -= 65536; unit(55296 + int(c / 1024)); unit(56320 + c % 1024) } else unit(c)
+      }
+      if (length(s) > 200) {
+        if (h >= 2147483648) h = 4294967296 - h
+        t = ""
+        do { t = substr("0123456789abcdefghijklmnopqrstuvwxyz", h % 36 + 1, 1) t; h = int(h / 36) } while (h > 0)
+        s = substr(s, 1, 200) "-" t
+      }
+      printf "%s", s
+    }'
+}
+# physical DIR: its real path, as Claude Code resolves a working directory
+# (symlinks, "//", "." and ".." gone). Anything not a folder is left as given.
+physical() {
+  local d=""
+  [ -d "$1" ] && d=$(CDPATH= cd -P -- "$1" 2>/dev/null && pwd -P)
+  printf '%s' "${d:-$1}"
+}
+# slug PATH: the folder name for PATH. Where cygpath exists the Windows form is
+# named (/c/Users/x is C--Users-x).
 slug() {
-  local p=$1
+  local p
+  p=$(physical "$1")
   if command -v cygpath >/dev/null 2>&1; then p=$(cyg -w "$p") || return 1; fi
-  printf '%s\n' "$p" | awk '{ gsub(/[\360-\367]/, "--"); gsub(/[\200-\277]/, ""); gsub(/[^A-Za-z0-9]/, "-"); printf "%s", $0 }'
+  claude_name "$p"
 }
 # statekey SLUG: the slug, or its first 80 characters, "-" and its cksum when it
 # is over 100 characters long.
@@ -336,6 +371,7 @@ if [ "$sub" != usage ] && [ "$sub" != twins ] && [ "$sub" != age ]; then
   [ -n "$seat" ] || seat=$PWD
   while [ "${#seat}" -gt 1 ] && [ "${seat%/}" != "$seat" ]; do seat=${seat%/}; done
   badpath "$seat" && die_usage
+  seat=$(physical "$seat")
   seatslug=$(slug "$seat") || exit 1
   sdir="$SHARPEN_HOME/$(statekey "$seatslug")"
 fi
@@ -640,6 +676,7 @@ root_days() {
     days=$1
   fi
   [ -d "$root" ] || { echo "sharpen: $sub: no such folder" >&2; exit 1; }
+  root=$(physical "$root")
 }
 
 # ------------------------------------------------------------------ subcommands
