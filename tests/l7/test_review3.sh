@@ -163,7 +163,7 @@ done
 
 t "R16 the fork path runs one date on BSD, not a failing GNU call first"
 mkdir -p "$tmp/bsd"
-printf '#!/bin/sh\necho date >> "$SHIMLOG"\n[ "$1" = -d ] && exit 1\nif [ "$1" = -r ]; then e=$2; shift 2; exec "%s" -d "@$e" "$@"; fi\nexec "%s" "$@"\n' "$(command -v date)" "$(command -v date)" > "$tmp/bsd/date"; chmod +x "$tmp/bsd/date"
+printf '#!/bin/sh\necho date >> "$SHIMLOG"\n[ "$1" = -d ] && exit 1\nif [ "$1" = -r ]; then e=$2; shift 2; "%s" -d "@$e" "$@" 2>/dev/null && exit 0; exec "%s" -r "$e" "$@"; fi\nexec "%s" "$@"\n' "$(command -v date)" "$(command -v date)" "$(command -v date)" > "$tmp/bsd/date"; chmod +x "$tmp/bsd/date"
 mkteam "$tmp/r16"; export SHIMLOG="$tmp/r16.log"; : > "$SHIMLOG"; TH="$tmp/th16"
 out=$(OSTYPE=darwin24 HOOKPATH="$tmp/bsd:$SYSPATH" TARS_SHARPEN_DATE=fork TARS_NOW=$NOW hook r16 "$tmp/r16/Nash - Developer")
 n=$(grep -cx date "$SHIMLOG")
