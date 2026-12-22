@@ -97,9 +97,9 @@ Once the team composition is agreed:
 
    **For each specialist (starting with #1):**
 
-   a. Stage an onboarding brief at their folder root with `handoff.sh place` (`bash "${CLAUDE_PLUGIN_ROOT}/skills/go/handoff.sh" place "[team-root]/[Role]" "[draft file]"`). This is not a work mission — it's an onboarding brief. Use the dispatch format from dispatch.md: header `TYPE: INFORMATIONAL`, `SEAT: [Specialist Name]`, `MISSION: NONE`, `WRITTEN: [now]`, `DISPATCHED BY: [Name]-Bot`, then the ACTIVATION block, no passphrase. Activation is `/go`. Content:
+   a. Stage an onboarding brief at their folder root with `handoff.sh place` (`bash "${CLAUDE_PLUGIN_ROOT}/skills/go/handoff.sh" place "[team-root]/[Role]" "[draft file]"`). This is not a work mission — it's an onboarding brief. Use the dispatch format from dispatch.md: header `TYPE: INFORMATIONAL`, `SEAT: [Specialist Name]`, `MISSION: NONE`, `WRITTEN: [now]`, `DISPATCHED BY: [Overmind short name]`, then the ACTIVATION block, no passphrase. Activation is `/go`. Content:
       - **Mission:** Your persona is the `## Persona` section of your boot layer, already loaded. Register in the Gopher Registry. Confirm you are online.
-      - **Context:** You are being activated for the first time as part of a new AI team. Your Overmind is [Name]-Bot. Your human operator is [human's first name].
+      - **Context:** You are being activated for the first time as part of a new AI team. Your Overmind is [Overmind short name]. Your human operator is [human's first name].
       - **Inputs:** Your boot layer is `[specialist-folder]/BOOT.md` (and `BOOTSTRAP.md` if present).
       - **Deliverables:** Write your row to `[team-root]/GOPHER_REGISTRY.md`. Then say: "I am online."
       - **Dependencies:** None.
@@ -152,7 +152,7 @@ Claude Code picks it up through the thin `CLAUDE.md` wrapper in the same folder,
 
 **Every boot-layer edit is logged.** A BOOT.md (or WORKING_WITH) edit adds a dated line to that file's change log naming its author: `- YYYY-MM-DD: [what changed] ([author seat], on [human's name]'s word | [reason])`. When BOOT.md changes mid-session (TARS reports it), the session re-reads it and states the changed rule to the human before acting on it. An edit with no change-log line naming its author is reported to the human as an anomaly and is not adopted until the human confirms it.
 
-Before writing any member's copy, substitute: [human's name] → their actual first name; [Member Name] → who that session is (the Overmind's name for the Overmind's own files, the specialist's name for theirs); [Folder Name] → that member's folder inside the team root ("Overmind" for the Overmind); [Role] → that member's role ("Overmind" for the Overmind). The `## Persona` section is written out in full, never left as placeholders.
+Before writing any member's copy, substitute: [human's name] → their actual first name; [Member Name] → who that session is (the Overmind's name for the Overmind's own files, the specialist's name for theirs); [Folder Name] → that member's folder inside the team root ("Overmind" for the Overmind); [Role] → that member's role ("Overmind" for the Overmind). The `## Persona` section is written out in full, never left as placeholders. "The Overmind's name" here means its short name: the nickname, or else "Overmind".
 
 ### BOOT.md template
 
@@ -248,6 +248,15 @@ report cadences. Write the real list; delete this section if empty.]
 ```
 
 The **Overmind's** BOOT.md always carries one more step, on every install: **MISSION WATCH** (canonical text in dispatch.md, Step 5, "TARS watches the mission"). Specialists don't get it — watching the board is the Overmind's job. Relaying `TARS:` lines is every member's duty. The full rule lives in tars.md, and a short relay line lives in every BOOT.md's RUNTIME ORIENTATION. Field evidence behind that: specialist seats given only the doctrine rule let checkpoints pass without relaying them, so the human never saw them.
+
+The **Overmind's** BOOT.md also records its names under `## Identity`:
+
+```markdown
+Official name: [First] [Last]'s Overmind
+Nickname: [only if the human chose one]
+```
+
+Never make a name from an initial and "bot". The names live only in boot layers and their wrappers. Folder names, session and seat identifiers, board and registry rows, Collective labels, keys and ledger filenames are set once and are not renamed when a name changes.
 
 ### CLAUDE.md wrapper template
 

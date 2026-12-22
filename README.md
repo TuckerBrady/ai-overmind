@@ -1,12 +1,26 @@
-# ai-overmind v5.1.1
+# ai-overmind v5.2.0
 
 **Build and run a personal AI team. One command and your Overmind wakes up.**
 
 The Overmind is a Claude-powered team builder and persistent AI manager. Install this plugin, say your name, and it learns your role, proposes a custom team of AI specialists, and builds the entire folder and file infrastructure for each one — ready to deploy.
 
-Eleven capabilities work out of the box: **team building**, **handoffs**, **dispatch**, **splinter twins**, the **mission board**, **inboxes**, **TARS** — the turn hook that tells you, before every message, when work lands, an inbox fills, a Collective post arrives, or a checkpoint is due — **the Collective** — coordination between multiple Overminds in one org, over a shared folder, no server required — **`/status`**, one command for live mission state in any session, **`/initiative`**, a dial for how much the team does before asking you, and **`/diagnostic`**, which verifies the whole installation and tells you how to fix whatever it finds.
+Twelve capabilities work out of the box: **team building**, **handoffs**, **dispatch**, **splinter twins**, the **mission board**, **inboxes**, **TARS** — the turn hook that tells you, before every message, when work lands, an inbox fills, a Collective post arrives, or a checkpoint is due — **the Collective** — coordination between multiple Overminds in one org, over a shared folder, no server required — **`/status`**, one command for live mission state in any session, **`/initiative`**, a dial for how much the team does before asking you, **`/diagnostic`**, which verifies the whole installation and tells you how to fix whatever it finds, and **`/sharpen`** with **`/dream`**, which learn the rules you keep repeating, tidy what the team remembers once a week and, once a month, suggest changes to the team.
 
 ---
+
+## What's New in v5.2.0
+
+**Sharpen the Saw: your Overmind keeps its own tools sharp, once a day and once a month.** The command is `/sharpen`. Nothing to schedule: it happens on its own, at the start of your first message of the day.
+
+- **Daily sharpening.** The first time you talk to any seat each day, TARS asks that seat to run `/sharpen` after it has answered you. It reads only the lines you typed in that seat's recent chats, picks out the standing instructions ("always run the tests before pushing", "never touch the invoices folder"), and saves each as a rule that loads in every future session. It tells you in one line what it saved. You only ever need to say a thing once.
+- **Careful by design.** Common shapes of keys, tokens, passwords, card and social security numbers are blanked out of your chat lines before they are read, and checked again on everything saved. It is a filter, not a guarantee, so don't paste secrets into chat. Every file it changes is copied first, and `/sharpen undo <run>` takes the run back. A file you have changed since is left alone, and you are shown the lines added to it since before the run. The report lists every rule saved. Those copies stay on your machine in `~/.claude/sharpen`. Rules about how the whole team should work are only proposed to you; nothing team-wide changes until you say yes.
+- **A lean team, every month.** Once a month the Overmind looks at how the team was really used. A temporary specialist it spun up for the same kind of work 3 or more times in 30 days is suggested as a permanent team member. A team member nobody used for about 30 days is suggested for archive (not deletion; it can come back). At most three of each, and nothing changes until you say yes to each one.
+- **Off when you want it off.** Put `Sharpening: off` near the top of your working-style file, or set `TARS_SHARPEN=off`, and these reminders stop, dreaming included. Turn it back on and the day's reminder comes back too.
+- **Dreaming, about once a week.** `/dream` looks back over what a seat remembers and the last month of the lines you typed there: corrections you have had to repeat, memories that are out of date or contradict each other, duplicates and gaps. It applies only small changes that can be put back and that you said outright or three or more times; `/dream undo` reverses them. Deleting a memory, and anything that would change your working-style file, a boot layer, `CLAUDE.md` or settings, waits for your yes. It runs inside your Claude session and sends your chats and memory to no other service. Turn it off on its own with `Dreaming: off` or `TARS_DREAM=off`.
+
+**Your Overmind has a proper name.** It is "<First> <Last>'s Overmind", with a nickname if you like. New teams are asked for both names; the old initial-and-"bot" names are no longer offered. If you already have a team, your Overmind asks you the next time you start a session in its own folder or at the team root (up to three times until you answer), and changes its own boot layer only if you say yes (you can keep your current name as the nickname). No folder, key, ledger file or session is renamed. Sharpening reminders wait while the question is open.
+
+**Retirement switch.** `hooks/retirement.conf` carries a date, blank today, so nothing changes. If a release ever sets `retire_on`, sessions are told ahead of time and where to move; from that date the session-start and TARS hooks stop. The twin guard stays on, and none of your files are touched.
 
 ## What's New in v5.1.1
 
@@ -222,7 +236,7 @@ For organizations running more than one Overmind. No server required — the def
 
 Two commands, and no phrases to remember.
 
-- **`/engage`** activates a brand-new Overmind, once. It asks your first name if you didn't include it, then learns your role and builds your team.
+- **`/engage`** activates a brand-new Overmind, once. It asks your first and last name, and an optional nickname for your Overmind, if you didn't include them, then learns your role and builds your team.
 - **`/go`** activates whatever is staged in a session: a mission you dispatched to a team member, or a handoff a session wrote for its own next session. Solo mission, one lane of a group operation, or a handoff, it's the same command.
 
 You never write or touch a brief. Before activating a handoff, `/go` shows you which one it is and when it was written, refuses a handoff meant for another seat, asks before running one over a week old, and stamps it `ACTIVATED` so it can't silently run twice. No passphrase exists anywhere in the system.
@@ -250,6 +264,8 @@ You never write or touch a brief. Before activating a handoff, `/go` shows you w
 | `skills/morph/` | Morph: an architect, parallel builders, fresh graders, and a domain gate, all as splinter twins in one session; merges only on PASS |
 | `skills/consolidate/` | `/consolidate` (The Quickening) — run it in the session you keep; folds every other open session on the same mission into it, then closes them behind a pre-archive guard |
 | `skills/initiative/` | `/initiative` — show or set the team's initiative setting (25/50/75/90/100%) |
+| `skills/sharpen/` | `/sharpen` — learns the standing rules you keep repeating (daily) and proposes roster changes (monthly); `sharpen.sh` is its helper |
+| `skills/dream/` | `/dream` — weekly tidy of this seat's memory: repeated corrections, stale or duplicate memories, gaps; `/dream undo` |
 | `skills/caveman/` | Ultra-compressed communication mode (~65-75% fewer tokens) |
 | `WELCOME.html` | Styled field manual — presented on first activation |
 | `CONNECTORS.md` | Directory service connector documentation |

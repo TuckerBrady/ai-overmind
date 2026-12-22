@@ -2,7 +2,7 @@
 // Protocol on stdio, so any MCP client can boot a seat and read the team's
 // shared state without the Claude Code plugin.
 //
-//	overmind-mcp --root "C:\path\to\AI Team" [--seat T-Bot] [--plugin-root DIR]
+//	overmind-mcp --root "C:\path\to\AI Team" [--seat Overmind] [--plugin-root DIR]
 //
 // With --http it serves remote seats instead: Streamable HTTP, one bearer
 // token per seat, each connection scoped to its token's seat (REMOTE.md).

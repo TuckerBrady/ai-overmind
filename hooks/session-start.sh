@@ -14,6 +14,50 @@
 #
 # Portable to macOS /bin/bash 3.2: builtins only, no arrays, no jq.
 
+# naming_ask CWD SESSION -- prints the request to record an Overmind's official
+# name, at most three times and never after the human says no ("done" in the
+# marker). Changes nothing but its own markers under ~/.claude.
+naming_ask() {
+  local om="" d="" mark="" key="" n=""
+  for d in "$1" "$1"/*[Oo][Vv][Ee][Rr][Mm][Ii][Nn][Dd]* "$1"/*; do
+    [ -f "$d/BOOT.md" ] && naming_read "$d" && { om="$d"; break; }
+  done
+  [ -n "$om" ] && [ -n "${HOME:-}" ] || return 0
+  [ -z "$named" ] || return 0
+  key="${om//[^A-Za-z0-9]/-}"
+  [ "${#key}" -le 200 ] || key="${key:$((${#key} - 200))}"
+  mark="$HOME/.claude/overmind/naming"
+  if [ -f "$mark/$key" ]; then
+    IFS= read -r n < "$mark/$key"
+    n=${n%$'\r'}
+  fi
+  case "$n" in done | 3) return 0 ;; 1 | 2) ;; *) n=0 ;; esac
+  [ -d "$mark" ] || mkdir -p "$mark" || return 0
+  printf '%s\n' "$((n + 1))" > "$mark/$key" || return 0
+  # TARS holds its sharpening cues in this session until the question is answered.
+  [ -z "$2" ] || printf '%s\n' "$om/BOOT.md" "$mark/$key" 0 > "$mark/pending-$2"
+  printf '%s\n' "Overmind naming: $om/BOOT.md records no official name. In your first reply, ask the human for their first and last name and an optional nickname. You may offer to keep the name used so far as the nickname, but never offer or suggest one made of an initial and \"bot\"; keep such a name only if they ask for it. Only on their yes, add \"Official name: <First> <Last>'s Overmind\" (and \"Nickname: <name>\" if chosen) under Identity there, with a dated change-log line naming you. If they decline, change nothing in their files and write the word done into $mark/$key so it is not asked again. Rename no folder, Collective key or label, ledger file, session or seat identifier." ""
+}
+
+# naming_read DIR: succeeds when DIR/BOOT.md is the Overmind's (by folder name,
+# or by what it says); sets named when it already records the official name.
+naming_read() {
+  local line="" om="" mention="" said="" form=""
+  named=""
+  case "${1##*/}" in *[Oo][Vv][Ee][Rr][Mm][Ii][Nn][Dd]*) om=1 ;; esac
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in *"Official name:"*) named=1 ;; esac
+    case "$line" in *"Your official name is"*) said=1 ;; esac
+    case "$line" in *"'s Overmind"* | *$'\xe2\x80\x99s Overmind'*) form=1 ;; esac
+    case "$line" in *Overmind*) mention=1 ;; esac
+    case "$line" in
+      *"MISSION WATCH"* | *"You are the Overmind"* | *"You are an Overmind"* | *"You are an AI Overmind"* | *"You are "*", Overmind on "*) om=1 ;;
+    esac
+  done < "$1/BOOT.md"
+  [ -z "$said" ] || [ -z "$form" ] || named=1
+  [ -n "$om" ] && [ -n "$mention" ]
+}
+
 main() {
   local input="" chunk="" cwd="" root="" kernel="" ref="" line="" pre="" post=""
   local tok='{{REFERENCE_DIR}}'
@@ -96,8 +140,29 @@ main() {
   fi
   root="${root//\\//}"
   root="${root%/}"
+
+  # Retirement switch (hooks/retirement.conf). Off unless a date is set.
+  if [ -f "$root/hooks/retirement.sh" ]; then
+    . "$root/hooks/retirement.sh"
+    retirement_state "$root/hooks"
+    if [ "$RET_STATE" = gone ]; then
+      printf '%s\n' "# AI OVERMIND IS RETIRED" \
+        "The ai-overmind plugin was retired on $RET_DATE. Tell the human this once, in plain words: move to $RET_URL." \
+        "Do not run ai-overmind skills or follow its team rules. Their files are untouched and still theirs."
+      return 0
+    fi
+    if [ "$RET_STATE" = soon ]; then
+      printf '%s\n' "Notice: the ai-overmind plugin retires on $RET_DATE. Tell the human once, in plain words: move to $RET_URL before then." ""
+    fi
+  fi
+
   kernel="$root/hooks/kernel.md"
   [ -f "$kernel" ] || return 0
+  # A compaction or resume is the same session: it uses up no ask.
+  local again='"source"[[:space:]]*:[[:space:]]*"(compact|resume)"'
+  local sre='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]{1,64})"' sid=""
+  [[ "$input" =~ $sre ]] && sid="${BASH_REMATCH[1]}"
+  [[ "$input" =~ $again ]] || naming_ask "$cwd" "$sid"
   ref="$root/reference"
 
   while IFS= read -r line || [ -n "$line" ]; do
