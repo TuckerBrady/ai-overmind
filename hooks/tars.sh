@@ -29,8 +29,10 @@
 # <team-root>/_claims/<MISSION>.<this session id>, keeping the seat field.
 #
 # Test seams, each defaulting to production behavior: TARS_HOME, TARS_NOW,
-# TARS_COLLECTIVE_SYNC=1 (run the Collective check in the foreground) and
-# TARS_CLAIM_FRESH_SEC.
+# TARS_COLLECTIVE_SYNC=1 (run the Collective check in the foreground),
+# TARS_CLAIM_FRESH_SEC and TARS_SHARPEN_DATE=fork (force the date-command path
+# of the sharpening day check). TARS_SHARPEN=off turns the sharpening and
+# dreaming cues off; TARS_DREAM=off turns off the dreaming cue alone.
 
 #
 # Bounded reads (amendment A-13): the hook input, INBOX.md and the board are
@@ -41,6 +43,14 @@
 
 set +e
 export LC_ALL=C
+
+# Retirement switch: once the date in retirement.conf has passed, TARS is off.
+case ${BASH_SOURCE[0]} in */*) rdir=${BASH_SOURCE[0]%/*} ;; *) rdir=. ;; esac
+if [ -f "$rdir/retirement.sh" ]; then
+  . "$rdir/retirement.sh"
+  retirement_state "$rdir"
+  [ "$RET_STATE" = gone ] && exit 0
+fi
 
 CAP=524288
 # bash 4.1+ reads a fixed count (-N) with buffered I/O; -n reads a byte at a
@@ -139,7 +149,19 @@ MAXL=2048
 # are scoped to the team root (amendment A-12): rootkey sets rk to the cksum
 # of the pinned root path, resolved to its physical form (cd -P, pwd -P) so
 # two spellings of one folder share their claims. Computed once per turn.
-claim() { mkdir "$home/claims/$1" 2>/dev/null; }
+# own_dir DIR [FILE] [TEXT]: take DIR for this process. mkdir alone does not
+# decide it: uutils mkdir (Ubuntu 26.04) reports success to two callers that
+# race. The winner is the one that creates DIR/FILE, which noclobber makes
+# exclusive.
+own_dir() {
+  mkdir "$1" 2>/dev/null || return 1
+  set -C
+  { printf '%s' "${3:-}" > "$1/${2:-.won}"; } 2>/dev/null
+  set -- $?
+  set +C
+  return "$1"
+}
+claim() { own_dir "$home/claims/$1"; }
 rk=""
 rootkey() {
   [ -n "$rk" ] && return
@@ -162,7 +184,10 @@ if [ ! -f "$st/started" ]; then
   # their own mtime is their age.
   find "$home/sessions" -mindepth 2 -maxdepth 2 -type f -name turns -mtime +7 2>/dev/null |
     while IFS= read -r f; do d=${f%/turns}; [ "$d" != "$st" ] && rm -rf "$d"; done
-  find "$home/claims" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null
+  # The monthly sharpening claims (sharpen.m.*) outlive the 7-day prune, or
+  # the month would be offered again every week; they go at 62 days.
+  find "$home/claims" -mindepth 1 -maxdepth 1 -type d ! -name 'sharpen.m.*' -mtime +7 -exec rm -rf {} + 2>/dev/null
+  find "$home/claims" -mindepth 1 -maxdepth 1 -type d -name 'sharpen.m.*' -mtime +62 -exec rm -rf {} + 2>/dev/null
 fi
 
 # ---------------------------------------------------------------- checkpoints
@@ -618,6 +643,155 @@ if [ -n "$root" ] && [ -d "$root/_claims" ] && [ ! -L "$root/_claims" ] && [ "$s
   shopt -u nullglob
 fi
 
+# ---------------------------------------------------------------- sharpening
+# Three cues: one per calendar day for a seat, one per calendar month for the
+# team (the Overmind's seat only) and one per ISO week for a seat that has an
+# auto-memory index to dream over (the memory folder beside the transcript).
+# Each is a mkdir claim in $home/claims, so
+# any number of sessions share one cue. The local date comes from the builtin
+# time format of printf on bash 4.2 and newer (no fork); older bash, or the
+# TARS_SHARPEN_DATE=fork seam, asks date, at most once per 600 seconds per
+# session. The last day checked is cached in $st/sharpday, so a quiet turn runs
+# no external command at all. Nothing in either line comes from disk or env.
+re_day='^20[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])$'
+# The switch is read with Markdown emphasis and quote marks taken out, so
+# "- Sharpening: off", "**Sharpening:** off" and "> sharpening: off" all count.
+re_md='[*_`">'\'']'
+re_off='[[:space:]]*:[[:space:]]*[Oo][Ff][Ff]([^A-Za-z]|$)'
+re_lead='^[#+[:space:]-]*([0-9]+[.)])?[[:space:]]*'
+re_shoff="$re_lead[Ss][Hh][Aa][Rr][Pp][Ee][Nn][Ii][Nn][Gg]$re_off"
+re_droff="$re_lead[Dd][Rr][Ee][Aa][Mm][Ii][Nn][Gg]$re_off"
+shoff() { # RE: true when a WORKING_WITH file matches it in its first 40 lines
+  local f n line
+  shopt -s nullglob
+  for f in "$root"/WORKING_WITH_*.md; do
+    [ -f "$f" ] || continue
+    n=0
+    while (( n++ < 40 )) && IFS= read -r -n 4096 line; do
+      line=${line//$re_md/}
+      if [[ $line =~ $1 ]]; then shopt -u nullglob; return 0; fi
+    done < "$f" 2>/dev/null
+  done
+  shopt -u nullglob
+  return 1
+}
+# memory_index: set mem to this session's MEMORY.md. Outside git it sits beside
+# the transcript. Inside a repository Claude Code keys memory on the repository:
+# its main folder's path with every other character a "-", beside the
+# transcript's folder.
+# claude_name PATH: the same rule as sharpen.sh's (a test holds them equal).
+claude_name() {
+  printf '%s' "$1" | od -An -v -tu1 | awk '
+    function unit(c) {
+      h = (h * 31 + c) % 4294967296
+      if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)) s = s sprintf("%c", c)
+      else s = s "-"
+    }
+    { for (i = 1; i <= NF; i++) B[n++] = $i + 0 }
+    END {
+      for (i = 0; i < n; i += k) {
+        c = B[i]; k = 1
+        if (c >= 240) { c -= 240; k = 4 } else if (c >= 224) { c -= 224; k = 3 } else if (c >= 192) { c -= 192; k = 2 }
+        for (j = 1; j < k; j++) c = c * 64 + B[i + j] - 128
+        if (c > 65535) { c -= 65536; unit(55296 + int(c / 1024)); unit(56320 + c % 1024) } else unit(c)
+      }
+      if (length(s) > 200) {
+        if (h >= 2147483648) h = 4294967296 - h
+        t = ""
+        do { t = substr("0123456789abcdefghijklmnopqrstuvwxyz", h % 36 + 1, 1) t; h = int(h / 36) } while (h > 0)
+        s = substr(s, 1, 200) "-" t
+      }
+      printf "%s", s
+    }'
+}
+memory_index() {
+  local ds=${tp%/*} d=$cwd g="" main=""
+  case $d in //*) d="" ;; esac
+  while [ -n "$d" ]; do
+    if [ -d "$d/.git" ]; then main=$d; break; fi
+    if [ -f "$d/.git" ]; then
+      IFS= read -r -n 4096 g < "$d/.git"; g=${g%$cr}; g=${g#gitdir: }; g=${g//\\//}
+      case $g in */.git/worktrees/*) main=${g%/.git/worktrees/*} ;; *) main=$d ;; esac
+      break
+    fi
+    case $d in */*) d=${d%/*} ;; *) d="" ;; esac
+  done
+  # As Claude Code names the folder: plain names need no fork; a non-ASCII or
+  # over-long one goes through claude_name, which hashes the Windows form.
+  if [ -n "$main" ]; then
+    case $main in [A-Za-z]:*) main=${main//\//\\} ;; esac
+    case $main in
+      *[!\ -~]*) ds=${ds%/*}/$(claude_name "$main") ;;
+      *) if (( ${#main} > 200 )); then ds=${ds%/*}/$(claude_name "$main")
+         else ds=${ds%/*}/${main//[^A-Za-z0-9]/-}; fi ;;
+    esac
+  fi
+  mem=$ds/memory/MEMORY.md
+}
+sharpen_check() {
+  local day="" week="" cached="" lf=0 tfmt='%(%Y%m%d %G%V)T' p o sk both mem
+  [ -f "$st/sharpday" ] && read -r cached < "$st/sharpday"
+  if (( BASH_VERSINFO[0] > 4 || ( BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 2 ) )) && [ "${TARS_SHARPEN_DATE:-}" != fork ]; then
+    printf -v both "$tfmt" "$now"
+    day=${both%% *} week=${both#* }
+  else
+    # sharpfork holds "<epoch of the last date call> <day> <ISO week>".
+    [ -f "$st/sharpfork" ] && read -r lf day week < "$st/sharpfork"
+    if num "$lf" 12 && (( now >= lf && now - lf < 600 )); then
+      :
+    else
+      case $OSTYPE in
+        darwin* | *bsd*) both=$(date -r "$now" '+%Y%m%d %G%V' 2>/dev/null) || both=$(date -d "@$now" '+%Y%m%d %G%V' 2>/dev/null) ;;
+        *) both=$(date -d "@$now" '+%Y%m%d %G%V' 2>/dev/null) || both=$(date -r "$now" '+%Y%m%d %G%V' 2>/dev/null) ;;
+      esac
+      day=${both%% *} week=${both#* }
+      { printf '%s %s %s\n' "$now" "$day" "$week" > "$st/sharpfork"; } 2>/dev/null
+    fi
+  fi
+  [[ $day =~ $re_day ]] || return 0
+  [ "$day" = "$cached" ] && return 0
+  shoff "$re_shoff" && return 0
+  rootkey
+  p=$seatdir o=$PWD
+  if CDPATH= cd -P -- "$seatdir" >/dev/null 2>&1; then p=$PWD; cd -- "$o" >/dev/null 2>&1; fi
+  sk=$(printf '%s' "$p" | cksum); sk=${sk// /-}
+  claim "sharpen.d.$rk.$sk.$day" &&
+    cue "daily sharpening due. Run /sharpen after answering the human."
+  if [ "$role" = overmind ]; then
+    claim "sharpen.m.$rk.${day:0:6}" &&
+      cue "monthly sharpening due. Run /sharpen monthly after answering the human."
+  fi
+  # Weekly dreaming: only where there is memory to dream over. A UNC path is
+  # never probed.
+  mem=""
+  case $tp in //*) ;; */*) memory_index ;; esac
+  if [ -n "$mem" ] && [ -f "$mem" ] && num "$week" 6 && [ "${TARS_DREAM:-}" != off ] && ! shoff "$re_droff"; then
+    claim "dream.w.$rk.$sk.$week" &&
+      cue "weekly dreaming due. Run /dream after answering the human."
+  fi
+  { put "$st/sharpday" "$day"; } 2>/dev/null
+  return 0
+}
+# The naming question (session-start.sh) comes first: in the session that was
+# asked, hold the sharpening and dreaming cues until it is answered, for five
+# turns at most. A held cue is not claimed, so it still comes later.
+naming_hold() {
+  local f om="" no="" turns="" line=""
+  f="${HOME:-}/.claude/overmind/naming/pending-$(field session_id)"
+  [ -f "$f" ] || return 1
+  { IFS= read -r om; IFS= read -r no; IFS= read -r turns; } < "$f"
+  if [ ! -f "$no" ] && num "$turns" 2 && (( turns < 5 )) && [ -f "$om" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      case $line in *"Official name:"* | *"Your official name is"*) rm -f -- "$f"; return 1 ;; esac
+    done < "$om"
+    { printf '%s\n' "$om" "$no" "$(( turns + 1 ))" > "$f"; } 2>/dev/null
+    return 0
+  fi
+  rm -f -- "$f"
+  return 1
+}
+if [ -n "$root" ] && [ "${TARS_SHARPEN:-}" != off ] && ! naming_hold; then sharpen_check; fi
+
 # ---------------------------------------------------------------- collective
 # Only facts leave this block: a count, the repo, the committer login (else the
 # author login) and whether GitHub verified the commit. The gh query asks for
@@ -750,12 +924,11 @@ collective_check() {
 # older than 120 s is a crashed check's, and is broken.
 collective_job() {
   local lk="$coll/lock" la="" f tmpf pf
-  if ! mkdir "$lk" 2>/dev/null; then
+  if ! own_dir "$lk" at "$now"; then
     [ -f "$lk/at" ] && read -r -n 64 la < "$lk/at"
     num "$la" 12 && (( now - la < 120 && now >= la )) && return 0
-    rm -rf "$lk"; mkdir "$lk" 2>/dev/null || return 0
+    rm -rf "$lk"; own_dir "$lk" at "$now" || return 0
   fi
-  printf '%s\n' "$now" > "$lk/at"
   for f in "$coll"/pending.*; do [ -f "$f" ] && [ ! -s "$f" ] && rm -f "$f"; done
   crecs=""
   collective_check

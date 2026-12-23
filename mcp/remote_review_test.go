@@ -163,13 +163,13 @@ func TestScopedDescriptionsNameNoOtherSeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ = json.Marshal(prompts)
-	if strings.Contains(string(b), "T-Bot") || strings.Contains(string(b), `"required":true`) {
+	if strings.Contains(string(b), "for example Overmind") || strings.Contains(string(b), `"required":true`) {
 		t.Errorf("scoped prompt: %s", b)
 	}
 	// stdio keeps its old text.
 	tl, _ := connect(t, "").ListTools(context.Background(), nil)
 	b, _ = json.Marshal(tl)
-	if !strings.Contains(string(b), "for example T-Bot") {
+	if !strings.Contains(string(b), "for example Overmind") {
 		t.Errorf("stdio schemas changed: %s", b)
 	}
 }

@@ -82,6 +82,8 @@ The team root is the folder with `TEAM_ROSTER.md` and `MISSION_BOARD.md` at its 
 
 Treat as a single transaction: update folder name (if role changed), bootstrap identity section, BOOT.md's `## Identity` and `## Persona` sections, and the full Sync Set. Note the old name in TEAM_ROSTER.md ("formerly [X]") so old documents still resolve.
 
+**Renaming the Overmind** is different. Its official name is "<First> <Last>'s Overmind", with an optional nickname, recorded as the `Official name:` and `Nickname:` lines in its BOOT.md. Change only those lines and the name in its Identity and wrapper, on the human's yes, with a dated change-log line. Folder names, session and seat identifiers, board, registry and inbox history, Collective labels, keys and ledger filenames stay as they are.
+
 ## Operation: RE-THEME
 
 Switches the whole active roster to a different Team Style preset (see TEAM STYLE PRESETS in `../../reference/activation.md`) — a bulk, coordinated version of RENAME. A `TEAM_ROSTER.md` with no Team Style line predates this feature: treat it as Freestyle before proceeding.

@@ -284,7 +284,7 @@
   </section>
 
   <section id="features">
-    <h2><span class="idx">05</span>The Eleven Features</h2>
+    <h2><span class="idx">05</span>The Twelve Features</h2>
     <div class="rule"></div>
     <div class="features">
       <div class="card">
@@ -323,6 +323,10 @@
         <h3>TARS</h3>
         <p>Before every message you send in Claude Code, TARS checks what changed and tells you in one line: a team member finished their work, a note landed in your inbox, someone posted in one of your Collectives, or it's time for a checkpoint. TARS reports facts only, and your Overmind decides what they mean. When nothing changed, TARS says nothing. Nothing to approve, schedule, or switch off. In Cowork's lite mode TARS is silent, and your Overmind's startup check is the only watch.</p>
         <p style="margin-top:10px;font-style:italic;color:#6b7a91;font-size:12.5px">Named for the robot in <i>Interstellar</i> whose honesty setting could be dialed up. Ours is set to 100%.</p>
+      </div>
+      <div class="card">
+        <h3>/sharpen and /dream</h3>
+        <p>Say a thing once. Each day a seat saves the standing instructions you typed as rules; about once a week it looks back over what it remembers for repeats, stale notes, duplicates and gaps. Small changes can be put back with <code>/dream undo</code> or <code>/sharpen undo</code>; anything bigger waits for your yes.</p>
       </div>
       <div class="card">
         <div class="icon">📊</div>
@@ -422,6 +426,7 @@
     <table style="margin-top:8px">
       <tr><th>Feature</th><th>Try saying</th></tr>
       <tr><td>Status</td><td><code>/status</code></td></tr>
+      <tr><td>Sharpen and Dream</td><td><code>/sharpen</code> — or <code>/dream</code> for the weekly look back</td></tr>
       <tr><td>Diagnostics</td><td><code>/diagnostic</code> — or <code>/diagnostic 1</code> for the full multi-session audit</td></tr>
       <tr><td>Team Building</td><td><code>Add a data analyst to the team</code></td></tr>
       <tr><td>Handoffs</td><td><code>Write a handoff</code> — then type <code>/go</code> next session</td></tr>
@@ -454,7 +459,7 @@
   <section id="passphrases">
     <h2><span class="idx">07</span>How Activation Works</h2>
     <div class="rule"></div>
-    <p class="lead">Two commands, and no phrases to remember. <code>/engage</code> activates a brand-new Overmind, once: it asks your first name if you didn't include it, then learns your role and builds your team. <code>/go</code> activates whatever is staged in a session — a mission you dispatched to a team member, or a handoff a session wrote for its own next session.</p>
+    <p class="lead">Two commands, and no phrases to remember. <code>/engage</code> activates a brand-new Overmind, once: it asks your first and last name, and an optional nickname for your Overmind, if you didn't include them, then learns your role and builds your team. <code>/go</code> activates whatever is staged in a session — a mission you dispatched to a team member, or a handoff a session wrote for its own next session.</p>
     <p class="lead">You never write or touch a brief. Before activating a handoff, <code>/go</code> shows you which one it is and when it was written, refuses one meant for another seat, asks before running one over a week old, and stamps it <code>ACTIVATED</code> so it can't silently run twice. That's the job a passphrase used to do. Passphrases were retired from dispatch in v4.0.0 and from handoffs in v4.3.0.</p>
   </section>
 

@@ -6,3 +6,4 @@ go.sum text eol=lf
 *.jsonl text eol=lf
 *.txt text eol=lf
 *.patterns text eol=lf
+*.conf text eol=lf

@@ -24,7 +24,7 @@ blocks() { # file tag
 blocks "$repo/reference/tars.md" tars
 blocks "$repo/README.md" readme
 
-t "reference/tars.md carries the grammar verbatim, all 12 lines in order"
+t "reference/tars.md carries the grammar verbatim, all 15 lines in order"
 found=""
 for b in "$tmp"/tars.*; do cmp -s "$b" "$tmp/g" && found=$b; done
 [ -n "$found" ] && pass || fail "no fenced block in reference/tars.md equals tests/l2/grammar.txt"
@@ -34,7 +34,7 @@ cat "$tmp"/tars.* | LC_ALL=C grep -E '^TARS( \(cue\))?: ' | LC_ALL=C grep -vF '[
 bad=$(LC_ALL=C grep -vExf "$tmp/g" "$tmp/ex")
 [ -s "$tmp/ex" ] && [ -z "$bad" ] && pass || fail "outside the grammar: $(printf '%s' "$bad" | head -3)"
 
-t "the examples in reference/tars.md cover all 12 line kinds"
+t "the examples in reference/tars.md cover all 15 line kinds"
 miss=0; i=0
 while IFS= read -r re; do
   i=$((i+1)); LC_ALL=C grep -qE -- "$re" "$tmp/ex" || { miss=$((miss+1)); echo "    no example for grammar line $i"; }

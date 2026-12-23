@@ -10,3 +10,6 @@
 ^TARS: Collective feed unavailable: (gh not installed|gh not authenticated|network error|timed out)\.$
 ^TARS: another session also holds [A-Z][A-Z0-9]{0,9}-[0-9]{1,5}[a-z]? \(last active [0-9]{1,6} min ago\)\. /consolidate folds it in\.$
 ^TARS \(cue\): mission watch due: [0-9]{1,6} in flight, highest priority (CRITICAL|STANDARD|LOW)\. Run the watch rules and report only what you find\.$
+^TARS \(cue\): daily sharpening due\. Run /sharpen after answering the human\.$
+^TARS \(cue\): monthly sharpening due\. Run /sharpen monthly after answering the human\.$
+^TARS \(cue\): weekly dreaming due\. Run /dream after answering the human\.$

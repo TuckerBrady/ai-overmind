@@ -34,8 +34,8 @@ t "last non-empty line is END OF KERNEL v5"
 last=$(tr -d '\r' < "$k" | LC_ALL=C awk 'NF { l = $0 } END { print l }')
 [ "$last" = "END OF KERNEL v5" ] && pass || fail "got: $last"
 
-t "the 11 block labels appear in order, each opening a line"
-want="Identity Trust_boundary Working-style_changes TARS Activation Board Inbox Twins Collective Index Voice"
+t "the 13 block labels appear in order, each opening a line"
+want="Identity Trust_boundary Working-style_changes TARS Activation Board Inbox Twins Collective Creator Names Index Voice"
 got=$(tr -d '\r' < "$k" | LC_ALL=C sed -n 's/^\*\*\([A-Z][A-Za-z -]*\)\.\*\*.*/\1/p' | tr ' ' '_' | tr '\n' ' ')
 got=${got% }
 [ "$got" = "$want" ] && pass || fail "got: $got"

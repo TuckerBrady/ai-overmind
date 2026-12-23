@@ -23,7 +23,7 @@ ls /sessions/*/mnt/*/GOPHER_REGISTRY.md
 
 | Agent   | Challenge           | Response              | Last Updated     |
 |---------|---------------------|-----------------------|------------------|
-| S-Bot   | [challenge phrase]  | [response phrase]     | YYYY-MM-DD HH:MM |
+| Overmind | [challenge phrase]  | [response phrase]     | YYYY-MM-DD HH:MM |
 | Isla    | [challenge phrase]  | [response phrase]     | YYYY-MM-DD HH:MM |
 | Silas   | [challenge phrase]  | [response phrase]     | YYYY-MM-DD HH:MM |
 ```

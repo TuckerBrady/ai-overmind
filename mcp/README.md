@@ -95,7 +95,7 @@ through the scoped write tools in [REMOTE.md](REMOTE.md).
 
    Restart the client fully so it loads the server.
 4. In the project or conversation that belongs to a seat, one line of instructions is enough:
-   `You are the seat T-Bot. Call the overmind boot tool before replying.`
+   `You are the seat Overmind. Call the overmind boot tool before replying.`
 
 `--seat NAME` (or `OVERMIND_SEAT`) makes a seat the default and tells the model to boot as it in
 every conversation. Use it only in a client, or a client profile, that is dedicated to that seat.

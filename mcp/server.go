@@ -322,11 +322,11 @@ func promptSeatArg(defaultSeat string, scoped bool) *mcp.PromptArgument {
 	if scoped {
 		return &mcp.PromptArgument{Name: "seat", Description: "leave empty: this connection is scoped to one seat"}
 	}
-	return &mcp.PromptArgument{Name: "seat", Description: "Seat name, for example T-Bot", Required: defaultSeat == ""}
+	return &mcp.PromptArgument{Name: "seat", Description: "Seat name, for example Overmind", Required: defaultSeat == ""}
 }
 
 type seatArg struct {
-	Seat string `json:"seat,omitempty" jsonschema:"seat name, for example T-Bot; defaults to the server's --seat"`
+	Seat string `json:"seat,omitempty" jsonschema:"seat name, for example Overmind; defaults to the server's --seat"`
 }
 
 type boardArgs struct {

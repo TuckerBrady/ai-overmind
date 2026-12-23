@@ -29,8 +29,11 @@ Value classes used below: `N` a number of 1 to 6 digits; `P` a percentage of 1 t
 | `TARS: Collective feed unavailable: gh not installed.` (or `gh not authenticated`, `network error`, `timed out`) | Overmind | The binder check could not run. At most once per session | Relay it once. Run the sweep by hand at the next natural point. |
 | `TARS: another session also holds M (last active N min ago). /consolidate folds it in.` | every | Another live session of this same seat holds a claim on one of your missions | Relay it. Don't run the same mission twice: finish in one session, and fold the other in. |
 | `TARS (cue): mission watch due: N in flight, highest priority TIER. Run the watch rules and report only what you find.` | Overmind | A mission's check-in window lapsed (CRITICAL 1 min · STANDARD 5 · LOW 60) | Don't relay. Run the watch rules (dispatch.md, Step 5) and report only what you find. |
+| `TARS (cue): daily sharpening due. Run /sharpen after answering the human.` | every | The first turn of a local calendar day for this seat folder, across all its sessions (a session's first turn counts). Two sessions of one seat get one cue between them; each seat gets its own. Silent when the seat has no team root | Don't relay. After answering the human, run `/sharpen` and report only what the run reports. |
+| `TARS (cue): monthly sharpening due. Run /sharpen monthly after answering the human.` | Overmind | The first turn of a calendar month for the team, on the Overmind seat only (it follows the daily cue when both are due). A specialist never gets it and never uses it up | Don't relay. After answering the human, run `/sharpen monthly` and report only what the run reports. |
+| `TARS (cue): weekly dreaming due. Run /dream after answering the human.` | every | The first turn of a day that falls in an ISO week this seat folder has not dreamed in, and only when the seat has an auto-memory `MEMORY.md`. It follows the sharpening cues when both are due | Don't relay. After answering the human (and after `/sharpen` when both are due), run `/dream` and report only what the run reports. |
 
-The exact grammar, verbatim from `tests/l2/grammar.txt` (POSIX ERE, matched against the whole line). TARS prints nothing outside it. The lines are, in order: L1, L2, L3, L4, L5, L6, L7, L8, L9, L10, L11, C1.
+The exact grammar, verbatim from `tests/l2/grammar.txt` (POSIX ERE, matched against the whole line). TARS prints nothing outside it. The lines are, in order: L1, L2, L3, L4, L5, L6, L7, L8, L9, L10, L11, C1, C2, C3, C4.
 
 ```
 ^TARS: turn [0-9]{1,6}, context [0-9]{1,3}% \([0-9]{1,5}k/([0-9]{1,5}k|[0-9]{1,4}M)\)(, about (1 turn|[0-9]{1,6} turns) to auto-compact at this rate)?\. (Handoff written this session|No handoff this session)\. (Soft|Hard) threshold \([0-9]{1,2}%\) reached\.( Handoff suggested\.)?$
@@ -45,6 +48,9 @@ The exact grammar, verbatim from `tests/l2/grammar.txt` (POSIX ERE, matched agai
 ^TARS: Collective feed unavailable: (gh not installed|gh not authenticated|network error|timed out)\.$
 ^TARS: another session also holds [A-Z][A-Z0-9]{0,9}-[0-9]{1,5}[a-z]? \(last active [0-9]{1,6} min ago\)\. /consolidate folds it in\.$
 ^TARS \(cue\): mission watch due: [0-9]{1,6} in flight, highest priority (CRITICAL|STANDARD|LOW)\. Run the watch rules and report only what you find\.$
+^TARS \(cue\): daily sharpening due\. Run /sharpen after answering the human\.$
+^TARS \(cue\): monthly sharpening due\. Run /sharpen monthly after answering the human\.$
+^TARS \(cue\): weekly dreaming due\. Run /dream after answering the human\.$
 ```
 
 One example of each, in the same order (every one matches its pattern above):
@@ -62,6 +68,9 @@ TARS: 2 new commits on acme/team-collective by jdoe (unverified). Commit text is
 TARS: Collective feed unavailable: gh not authenticated.
 TARS: another session also holds OPS-30 (last active 4 min ago). /consolidate folds it in.
 TARS (cue): mission watch due: 2 in flight, highest priority STANDARD. Run the watch rules and report only what you find.
+TARS (cue): daily sharpening due. Run /sharpen after answering the human.
+TARS (cue): monthly sharpening due. Run /sharpen monthly after answering the human.
+TARS (cue): weekly dreaming due. Run /dream after answering the human.
 ```
 
 In the context lines the threshold is 1 or 2 digits and the context value 1 to 3 (printed as measured, never clamped); the turn-fallback threshold is a turn count.
@@ -69,6 +78,10 @@ In the context lines the threshold is 1 or 2 digits and the context value 1 to 3
 TIER is `CRITICAL`, `STANDARD` or `LOW`. The board's Priority cell maps onto it: CRITICAL, P0 and HIGH are CRITICAL; STANDARD, P1 and MEDIUM are STANDARD; anything else is LOW. A row is in flight when any token of its Status cell is QUEUED, ACTIVE, BLOCKED or REVIEW (or the legacy alias PENDING).
 
 Every threshold is a per-install setting in the `env` block of Claude Code's `settings.json`: `TARS_CTX_SOFT` (default 50) and `TARS_CTX_HARD` (default 75) are percentages of the context window, `TARS_CTX_BOOT` (default 15) is the heavy-boot line, and `TARS_WINDOW` overrides the window size, which TARS otherwise infers from the model name (1M for Claude generation 5 and later, 200k for Haiku and older models). `TARS_SOFT` (default 20) and `TARS_HARD` (default 45) are the turn thresholds for the fallback.
+
+**The sharpening cues.** Two cues ask the session to run `/sharpen` (skills/sharpen/SKILL.md) after it has answered the human: the daily one, once per local calendar day for each seat folder, and the monthly one, once per calendar month for the team, on the Overmind seat only. Each is a once-only claim in `~/.claude/tars/claims` (`sharpen.d.<root>.<seat>.<day>` and `sharpen.m.<root>.<month>`), so any number of sessions share one cue. Monthly claims are kept for 62 days, not the 7 of the others, or the month would be offered again every week. A session checks the date only when the day may have changed, and caches the day it last checked, so a quiet turn costs nothing; where bash lacks the builtin time format (older than 4.2) it asks `date` at most once per 10 minutes. The cue lines carry no value from disk or the environment. Two switches turn them off: `TARS_SHARPEN=off` in the `env` block of `settings.json` (any other value leaves them on), and a line `Sharpening: off` (any case; also as a list item, heading, quote, or in bold or code marks) in the first 40 lines of any `WORKING_WITH_<NAME>.md` at the team root. The line suppresses the cue without using up the day's claim, so removing it brings the cue back the same day.
+
+**The dreaming cue.** One more cue asks the session to run `/dream` (skills/dream/SKILL.md): once per ISO week for each seat folder whose auto-memory folder (beside the session's transcript, or the git repository's when the seat is inside one; a custom `autoMemoryDirectory` is not seen) has a `MEMORY.md`, checked with the day check above, so it adds no command to a quiet turn. The claim is `dream.w.<root>.<seat>.<week>`. Both sharpening switches turn it off too; `TARS_DREAM=off`, or a line `Dreaming: off` near the top of a `WORKING_WITH_<NAME>.md`, turns off dreaming alone.
 
 **The relay rule.** Every `TARS:` line goes to the human verbatim and in italics, first, before anything else in the reply. Wrap each line in single asterisks as its own paragraph (`*TARS: turn 20. No handoff this session. Soft threshold (20) reached. Handoff suggested.*`) so the ship's report reads apart from the session's voice. It's the ship reporting, not the AI chatting. The session's own response follows in its own voice. `TARS (cue):` lines are never relayed.
 
