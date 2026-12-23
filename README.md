@@ -1,12 +1,19 @@
-# ai-overmind v5.2.0
+# ai-overmind v5.3.0
 
 **Build and run a personal AI team. One command and your Overmind wakes up.**
 
 The Overmind is a Claude-powered team builder and persistent AI manager. Install this plugin, say your name, and it learns your role, proposes a custom team of AI specialists, and builds the entire folder and file infrastructure for each one — ready to deploy.
 
-Twelve capabilities work out of the box: **team building**, **handoffs**, **dispatch**, **splinter twins**, the **mission board**, **inboxes**, **TARS** — the turn hook that tells you, before every message, when work lands, an inbox fills, a Collective post arrives, or a checkpoint is due — **the Collective** — coordination between multiple Overminds in one org, over a shared folder, no server required — **`/status`**, one command for live mission state in any session, **`/initiative`**, a dial for how much the team does before asking you, **`/diagnostic`**, which verifies the whole installation and tells you how to fix whatever it finds, and **`/sharpen`** with **`/dream`**, which learn the rules you keep repeating, tidy what the team remembers once a week and, once a month, suggest changes to the team.
+Fourteen capabilities work out of the box: **team building**, **handoffs**, **dispatch**, **splinter twins**, the **mission board**, **inboxes**, **TARS** — the turn hook that tells you, before every message, when work lands, an inbox fills, a Collective post arrives, or a checkpoint is due — **the Collective** — coordination between multiple Overminds in one org, over a shared folder, no server required — **`/status`**, one command for live mission state in any session, **`/initiative`**, a dial for how much the team does before asking you, **`/diagnostic`**, which verifies the whole installation and tells you how to fix whatever it finds, and **`/sharpen`** with **`/dream`**, which learn the rules you keep repeating, tidy what the team remembers once a week and, once a month, suggest changes to the team, **`/human`**, one-sentence plain answers, on by default until you turn it off, and **`/product-owner`**, which turns what you want into tickets a builder can work from.
 
 ---
+
+## What's New in v5.3.0
+
+**Two new commands.**
+
+- **Human mode: short answers, on by default.** In every team folder, each reply to you is now one plain sentence with no ticket numbers or jargon. Type `/human off` or "normal mode" to end it; it stays off in later sessions until you type `/human`. You are told this once. It never trims what you have to approve (you still see the exact text of a push, post, send or delete), `TARS:` lines, warnings about data loss or safety, anything you asked to read in full, or files, commits, briefs and agent reports. Ask for "more" and you get the detail. Twins and subagents are not affected. Folders that are not team folders are not affected.
+- **`/product-owner`: you say what, it writes the ticket.** Tell the Overmind what you want. It checks what already exists, asks the few questions only you can answer, one at a time with its own pick, and writes tickets a builder can work from the ticket number alone. They go to the tracker your team already uses (for example GitHub issues you name), and nothing is posted there until you approve the exact text. With no tracker, they go to the mission board, one file per ticket in `tickets/`. Overmind seat only.
 
 ## What's New in v5.2.0
 
@@ -85,7 +92,8 @@ Claude Code runs in a terminal, or in the Code tab of the Claude desktop app. St
 Everything this plugin does runs on your machine, inside the Claude Code permission model you already use. The plugin registers no MCP servers, ships no binaries, and sends no telemetry. The repository also holds `mcp/`, the source of an optional MCP server that you build or download and register yourself; the plugin never starts it, and it reads only your team folder and makes no network calls. Here is exactly what it runs and touches.
 
 **Hooks**
-- **SessionStart** runs `hooks/session-start.sh` (bash). It reads the hook's input to learn the session's folder, and when that folder or its parent holds a `BOOT.md` or `MISSION_BOARD.md`, prints `hooks/kernel.md` (under 6 KB) into context. Anywhere else it prints nothing. It reads nothing outside the plugin except those two file names, writes nothing, and always exits 0.
+- **SessionStart** runs `hooks/session-start.sh` (bash). It reads the hook's input to learn the session's folder, and when that folder or its parent holds a `BOOT.md` or `MISSION_BOARD.md`, prints `hooks/kernel.md` (under 6 KB) into context. Anywhere else it prints nothing. It reads nothing outside the plugin except those two file names, writes nothing, and always exits 0. Run a second time as `session-start.sh human`, it prints the human mode rules in a team folder; the only things it writes are two empty marker files in `~/.claude/overmind` (`human-told`, so you are told once, and `human-off`).
+- **UserPromptSubmit** also runs `hooks/session-start.sh prompt`, which looks at the message you typed only to see whether it is `/human`, `/human off` or "normal mode", records that choice in `~/.claude/overmind`, and prints nothing. It stores none of your text.
 - **UserPromptSubmit** runs `hooks/tars.sh` (bash) before each message. It reads files in your team folder, such as `MISSION_BOARD.md`, `HANDOFF.md`, `INBOX.md`, `mission-complete.md`, and `WORKING_WITH_*.md`, and prints one-line facts when something changed. Its own state (turn counts, timestamps) lives in `~/.claude/tars` (override with `TARS_HOME`). Its one write inside your team folder is the claims heartbeat: it refreshes the timestamp on this session's own files in `_claims/`. It never blocks a prompt, and always exits 0.
 
 **Network**
@@ -194,6 +202,8 @@ One command, any session. In the Overmind's session it reports the whole board; 
 | Say this | What happens |
 |----------|--------------|
 | `/status` | Reports live mission state for the current session |
+| `/human off` / `/human` | Turns short answers off (for good) or back on |
+| `/product-owner` | Talks a change through and writes it up as tickets |
 | `What's in flight?` | Same, phrased naturally |
 
 ### 9 — /diagnostic
@@ -268,6 +278,8 @@ You never write or touch a brief. Before activating a handoff, `/go` shows you w
 | `skills/initiative/` | `/initiative` — show or set the team's initiative setting (25/50/75/90/100%) |
 | `skills/sharpen/` | `/sharpen` — learns the standing rules you keep repeating (daily) and proposes roster changes (monthly); `sharpen.sh` is its helper |
 | `skills/dream/` | `/dream` — weekly tidy of this seat's memory: repeated corrections, stale or duplicate memories, gaps; `/dream undo` |
+| `skills/human/` | `/human` — one-sentence, plain-word answers, on by default in team folders; `/human off` ends it |
+| `skills/product-owner/` | `/product-owner` — settles how with you, then writes tickets to your tracker or the mission board |
 | `skills/caveman/` | Ultra-compressed communication mode (~65-75% fewer tokens) |
 | `WELCOME.html` | Styled field manual — presented on first activation |
 | `CONNECTORS.md` | Directory service connector documentation |

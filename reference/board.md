@@ -35,6 +35,8 @@ The mission board is the single live view of everything dispatched and in flight
 
 **Statuses (per lane) — these five exactly, never invent one:** `QUEUED` (brief written, /go not yet typed) → `ACTIVE` (specialist activated and working) → `REVIEW` (built, waiting on the Overmind's review or grade) → `COMPLETE`. Plus `BLOCKED` (waiting on a Depends On mission or an external input — note what, and from whom). A solo mission's Status cell is just the one state. Older boards may still say PENDING: read it as a legacy alias of QUEUED, and never write it.
 
+**A row with no assignee** (`—`) is a ticket not yet handed off (`/product-owner`). Nothing has been dispatched, so no activation or overdue flag applies to it. Handing it off fills in that row; it does not add a second one.
+
 **Write through the team's script when one exists.** If the team keeps the board in a database with a write script (for example `_Team/team.py`), every write goes through that script, never through a hand edit of the Markdown view.
 
 **Priority tiers — priority drives TARS's watch cadence and the escalation windows:**

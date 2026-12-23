@@ -97,6 +97,10 @@ Every threshold is a per-install setting in the `env` block of Claude Code's `se
 
 **One counter only.** If a hand-built hook already counts turns — for example a custom `UserPromptSubmit` script registered in `~/.claude/settings.json` — TARS replaces it. Remove the old registration, or every checkpoint arrives twice. `/diagnostic` C6 checks for this.
 
+## Human mode
+
+The same script runs twice more. `session-start.sh human` (SessionStart) says in a team folder whether short replies are on (the default) or off, after a compaction and resume too; the rules are in the `human` skill. `session-start.sh prompt` (UserPromptSubmit) records a typed `/human`, `/human off` or "normal mode" in `~/.claude/overmind/human-off` and prints nothing. Neither is TARS, and neither runs once the retirement date has passed.
+
 ## The SessionStart kernel hook
 
 The plugin's other hook, `hooks/session-start.sh`, prints the kernel (`hooks/kernel.md`, at most 6,000 bytes) at session start. Its matcher is `""`, so it fires on startup, resume, clear and compact alike. That is intended: the kernel is small, and re-reading it after a compaction restores the trust boundary and the index.

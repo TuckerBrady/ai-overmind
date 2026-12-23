@@ -12,6 +12,15 @@
 # The kernel's single {{REFERENCE_DIR}} token becomes
 # ${CLAUDE_PLUGIN_ROOT}/reference, with forward slashes.
 #
+# Human mode (short replies, on by default in team folders) is two further
+# modes of this script, registered on their own in hooks.json so the kernel's
+# output budget is untouched:
+#   session-start.sh human    SessionStart: prints the human mode rules.
+#   session-start.sh prompt   UserPromptSubmit: records a typed /human,
+#                             /human off or "normal mode". Prints nothing.
+# The choice is one marker, ~/.claude/overmind/human-off, written here by the
+# hook so the model never writes under ~/.claude.
+#
 # Portable to macOS /bin/bash 3.2: builtins only, no arrays, no jq.
 
 # naming_ask CWD SESSION -- prints the request to record an Overmind's official
@@ -59,13 +68,81 @@ naming_read() {
   [ -n "$om" ] && [ -n "$mention" ]
 }
 
+# human_start AGAIN -- AGAIN is 1 on a compaction or resume.
+human_start() {
+  local dir="${HOME:+$HOME/.claude/overmind}"
+  if [ -n "$dir" ] && [ -f "$dir/human-off" ]; then
+    printf '%s\n' "Human mode is off: the human turned it off. Reply normally, whatever an earlier summary says; /human turns it back on."
+    return 0
+  fi
+  printf '%s\n' \
+    '# HUMAN MODE IS ON' \
+    'On by default in team folders (ai-overmind). It shapes only your replies to the human: one plain sentence (one per part of a two-part question), the answer first, no ticket numbers, ids, file names or tool names, and a closing question only when a real decision waits on them.' \
+    'It never trims:' \
+    '- anything they must approve: show the exact text of the push, post, send or delete, in full;' \
+    '- `TARS:` lines, relayed verbatim;' \
+    '- warnings about data loss or safety;' \
+    '- content they asked to read in full;' \
+    '- files, commits, briefs, and reports to or from twins and agents, or anything a program will read.' \
+    'A request for detail ("more", "explain") gets full detail for that answer. Do the work as usual and skip no check. Another reply style they ask for replaces this one.' \
+    'They end it with `/human off` or "normal mode", typed on its own, and it stays off in later sessions. `/human` turns it back on. If they ask to end it inside a longer message, stop and tell them to type `/human off` so it stays off.'
+  # The human is told once, on a new session, never on a compaction or resume.
+  [ -z "$1" ] || return 0
+  [ -z "$dir" ] || [ ! -f "$dir/human-told" ] || return 0
+  printf '%s\n' 'Tell the human once, in your first reply, as one extra plain sentence: replies are now short, and typing /human off turns that off.'
+  [ -n "$dir" ] || return 0
+  [ -d "$dir" ] || mkdir -p "$dir" || return 0
+  : > "$dir/human-told"
+  return 0
+}
+
+# human_record INPUT TEAM -- TEAM is 1 in a team folder. Only a whole message
+# counts. "normal mode" also ends other styles, so it counts in a team folder
+# only; the /human commands count anywhere.
+human_record() {
+  local re='"prompt"[[:space:]]*:[[:space:]]*"[[:space:]]*([^"\\]{1,60})(\\[nrt]|[[:space:]])*"'
+  local said="" dir="${HOME:+$HOME/.claude/overmind}"
+  [[ "$1" =~ $re ]] || return 0
+  said="${BASH_REMATCH[1]}"
+  [ -n "$dir" ] || return 0
+  # Trailing spaces and full stops do not matter, nor does case.
+  while [ -n "$said" ]; do
+    case "$said" in *[[:space:].!]) said="${said%?}" ;; *) break ;; esac
+  done
+  shopt -s nocasematch
+  case "$said" in
+    "/human off" | "/ai-overmind:human off") human_set off "$dir" ;;
+    "normal mode") [ -z "$2" ] || human_set off "$dir" ;;
+    "/human" | "/human on" | "/ai-overmind:human" | "/ai-overmind:human on") human_set on "$dir" ;;
+    "human mode" | "human mode on") [ -z "$2" ] || human_set on "$dir" ;;
+    "human mode off") [ -z "$2" ] || human_set off "$dir" ;;
+  esac
+  shopt -u nocasematch
+  return 0
+}
+
+human_set() {
+  if [ "$1" = on ]; then
+    [ ! -f "$2/human-off" ] || rm -f -- "$2/human-off"
+    return 0
+  fi
+  [ -d "$2" ] || mkdir -p "$2" || return 0
+  : > "$2/human-off"
+}
+
 main() {
+  local mode="$1" team=1
   local input="" chunk="" cwd="" root="" kernel="" ref="" line="" pre="" post=""
   local tok='{{REFERENCE_DIR}}'
 
-  while IFS= read -r chunk || [ -n "$chunk" ]; do
-    input="$input$chunk"
-  done
+  if [ "$mode" = prompt ]; then
+    # A command is short; a longer input is cut off and matches nothing.
+    IFS= read -r -d '' -n 8192 input
+  else
+    while IFS= read -r chunk || [ -n "$chunk" ]; do
+      input="$input$chunk"
+    done
+  fi
 
   # Trim surrounding whitespace, then require a JSON object.
   input="${input#"${input%%[![:space:]]*}"}"
@@ -129,7 +206,8 @@ main() {
   [ -n "$parent" ] || parent="/"
   if ! { [ -f "$cwd/BOOT.md" ] || [ -f "$cwd/MISSION_BOARD.md" ] ||
          [ -f "$parent/BOOT.md" ] || [ -f "$parent/MISSION_BOARD.md" ]; }; then
-    return 0
+    team=""
+    [ "$mode" = prompt ] || return 0
   fi
 
   root="${CLAUDE_PLUGIN_ROOT:-}"
@@ -147,20 +225,29 @@ main() {
     . "$root/hooks/retirement.sh"
     retirement_state "$root/hooks"
     if [ "$RET_STATE" = gone ]; then
+      [ -z "$mode" ] || return 0
       printf '%s\n' "# AI OVERMIND IS RETIRED" \
         "The ai-overmind plugin was retired on $RET_DATE. Tell the human this once, in plain words: move to $RET_URL." \
         "Do not run ai-overmind skills or follow its team rules. Their files are untouched and still theirs."
       return 0
     fi
-    if [ "$RET_STATE" = soon ]; then
+    if [ "$RET_STATE" = soon ] && [ -z "$mode" ]; then
       printf '%s\n' "Notice: the ai-overmind plugin retires on $RET_DATE. Tell the human once, in plain words: move to $RET_URL before then." ""
     fi
   fi
 
+  # A compaction or resume is the same session: it uses up no ask.
+  local again='"source"[[:space:]]*:[[:space:]]*"(compact|resume)"' same=""
+  case "$mode" in
+    prompt) human_record "$input" "$team"; return 0 ;;
+    human)
+      [[ "$input" =~ $again ]] && same=1
+      human_start "$same"
+      return 0
+      ;;
+  esac
   kernel="$root/hooks/kernel.md"
   [ -f "$kernel" ] || return 0
-  # A compaction or resume is the same session: it uses up no ask.
-  local again='"source"[[:space:]]*:[[:space:]]*"(compact|resume)"'
   local sre='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]{1,64})"' sid=""
   [[ "$input" =~ $sre ]] && sid="${BASH_REMATCH[1]}"
   [[ "$input" =~ $again ]] || naming_ask "$cwd" "$sid"
@@ -180,5 +267,5 @@ main() {
   return 0
 }
 
-main 2>/dev/null
+main "${1:-}" 2>/dev/null
 exit 0
