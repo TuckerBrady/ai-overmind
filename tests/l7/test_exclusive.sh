@@ -48,7 +48,7 @@ expect "two different IDs: $mine $other" test "$mine" != "$other"
 
 t "X4 two sessions, one delivery: one line"
 root="$tmp/x4"; mkteam "$root"; om="$root/T-Bot - The Overmind"; export TARS_NOW=3000
-for s in 1 2; do hook "x4$s" "$om" >/dev/null; touch -t 200001010000 "$TH/sessions/x4$s/started" 2>/dev/null; done
+for s in 1 2; do hook "x4$s" "$om" >/dev/null; old "$TH/sessions/x4$s/marker"; done   # whole-second -nt on bash 3.2
 printf 'MISSION: AXM-1\nRESULT: PASS\n' > "$root/Nash - Developer/mission-complete-AXM-1.md"
 one=$(hook x41 "$om"); two=$(HOOKPATH="$tmp/racy:$SYSPATH" hook x42 "$om")
 n=$(printf '%s\n%s\n' "$one" "$two" | grep -c 'wrote mission-complete')
