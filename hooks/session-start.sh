@@ -15,15 +15,16 @@
 # Portable to macOS /bin/bash 3.2: builtins only, no arrays, no jq.
 
 # naming_ask CWD SESSION -- prints the request to record an Overmind's official
-# name, at most three times and never after the human says no ("done" in the
-# marker). Changes nothing but its own markers under ~/.claude.
+# name, at most three times and never after the human says no. Changes nothing
+# but its own markers under ~/.claude. A no is recorded in the Overmind's own
+# folder: Claude Code protects ~/.claude, so a write there would prompt.
 naming_ask() {
   local om="" d="" mark="" key="" n=""
   for d in "$1" "$1"/*[Oo][Vv][Ee][Rr][Mm][Ii][Nn][Dd]* "$1"/*; do
     [ -f "$d/BOOT.md" ] && naming_read "$d" && { om="$d"; break; }
   done
   [ -n "$om" ] && [ -n "${HOME:-}" ] || return 0
-  [ -z "$named" ] || return 0
+  [ -z "$named" ] && [ ! -f "$om/naming-answer.txt" ] || return 0
   key="${om//[^A-Za-z0-9]/-}"
   [ "${#key}" -le 200 ] || key="${key:$((${#key} - 200))}"
   mark="$HOME/.claude/overmind/naming"
@@ -31,12 +32,12 @@ naming_ask() {
     IFS= read -r n < "$mark/$key"
     n=${n%$'\r'}
   fi
-  case "$n" in done | 3) return 0 ;; 1 | 2) ;; *) n=0 ;; esac
+  case "$n" in 3) return 0 ;; 1 | 2) ;; *) n=0 ;; esac
   [ -d "$mark" ] || mkdir -p "$mark" || return 0
   printf '%s\n' "$((n + 1))" > "$mark/$key" || return 0
   # TARS holds its sharpening cues in this session until the question is answered.
-  [ -z "$2" ] || printf '%s\n' "$om/BOOT.md" "$mark/$key" 0 > "$mark/pending-$2"
-  printf '%s\n' "Overmind naming: $om/BOOT.md records no official name. In your first reply, ask the human for their first and last name and an optional nickname. You may offer to keep the name used so far as the nickname, but never offer or suggest one made of an initial and \"bot\"; keep such a name only if they ask for it. Only on their yes, add \"Official name: <First> <Last>'s Overmind\" (and \"Nickname: <name>\" if chosen) under Identity there, with a dated change-log line naming you. If they decline, change nothing in their files and write the word done into $mark/$key so it is not asked again. Rename no folder, Collective key or label, ledger file, session or seat identifier." ""
+  [ -z "$2" ] || printf '%s\n' "$om/BOOT.md" "$om/naming-answer.txt" 0 > "$mark/pending-$2"
+  printf '%s\n' "Overmind naming: $om/BOOT.md records no official name. In your first reply, ask the human for their first and last name and an optional nickname. You may offer to keep the name used so far as the nickname, but never offer or suggest one made of an initial and \"bot\"; keep such a name only if they ask for it. Only on their yes, add \"Official name: <First> <Last>'s Overmind\" (and \"Nickname: <name>\" if chosen) under Identity there, with a dated change-log line naming you. If they say no, leave the boot layer alone and write the word no into $om/naming-answer.txt, so it is not asked again. Rename no folder, Collective key or label, ledger file, session or seat identifier." ""
 }
 
 # naming_read DIR: succeeds when DIR/BOOT.md is the Overmind's (by folder name,

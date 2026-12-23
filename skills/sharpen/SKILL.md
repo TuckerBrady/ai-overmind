@@ -195,9 +195,11 @@ done once the human has answered every proposal.
 ## Undo
 
 `/sharpen undo <run>` runs `sharpen.sh undo <run>` and says what it printed. It takes back what the run
-wrote and never touches a file changed since: it names the file and lists the lines new since before the run, some
-of which may be the human's own, so say so plainly and show them. If the human says yes to removing them, edit the file as a new run
-(`snap`, edit, `guard <run> <file>`). If it says the undo is
+wrote and never touches a file changed since: it names the file and lists lines with `+`. Such a file holds
+changes the run did not make, so it is kept. Read a kept file before you say anything about what is in it,
+because the listed lines are not the whole file, and never offer to delete it. Say plainly that it was kept
+and show the listed lines. If the human says yes to removing lines the run added, edit the file as a new run
+(`snap`, take out only those lines, `guard <run> <file>`). If it says the undo is
 not finished, say so, fix the cause and run it again. The lines taken back are remembered (`undone`) so
 they are not learned again, and the last-run record is not moved. It never undoes a monthly roster
 change: say that the roster skill's RESURRECT brings a retired seat back.

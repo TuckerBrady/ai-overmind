@@ -175,4 +175,20 @@ one=$(sed -n '/^claude_name() {/,/^}/p' "$SHARPEN" | tr -d '\r')
 two=$(sed -n '/^claude_name() {/,/^}/p' "$repo/hooks/tars.sh" | tr -d '\r')
 expect "the two copies differ" test -n "$one" -a "$one" = "$two"
 
+t "R18 a new file the human then edited: kept, and the report says it holds more"
+f="$tmp/mem/r18.md"
+H snap 20270401 "$f" >/dev/null; printf 'run rule\n' > "$f"; H guard 20270401 "$f" >/dev/null
+printf 'my own edit\n' >> "$f"
+out=$(H undo 20270401)
+expect "kept" line_in "$f" 'my own edit'
+case $out in *'changes the run did not make'*'keep'*) pass ;; *) fail "$out" ;; esac
+case $out in *'Read'*'before'*) pass ;; *) fail "no read-first: $out" ;; esac
+case $out in *'+ run rule'*) pass ;; *) fail "run's line not listed: $out" ;; esac
+case $out in *'+ my own edit'*) fail "human's line called the run's" ;; *) pass ;; esac
+case $out in *'delete or edit'*) fail "offers delete" ;; *) pass ;; esac
+for s in sharpen dream; do
+  k=$(tr -d '\r' < "$repo/skills/$s/SKILL.md" | tr '\n' ' ')
+  case $k in *'Read a kept file before'*'never offer to delete it'*) pass ;; *) fail "$s skill" ;; esac
+done
+
 finish

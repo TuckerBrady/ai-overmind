@@ -776,16 +776,15 @@ sharpen_check() {
 # asked, hold the sharpening and dreaming cues until it is answered, for five
 # turns at most. A held cue is not claimed, so it still comes later.
 naming_hold() {
-  local f om="" mark="" turns="" line=""
+  local f om="" no="" turns="" line=""
   f="${HOME:-}/.claude/overmind/naming/pending-$(field session_id)"
   [ -f "$f" ] || return 1
-  { IFS= read -r om; IFS= read -r mark; IFS= read -r turns; } < "$f"
-  [ -f "$mark" ] && IFS= read -r line < "$mark"
-  if [ "${line%$'\r'}" != done ] && num "$turns" 2 && (( turns < 5 )) && [ -f "$om" ]; then
+  { IFS= read -r om; IFS= read -r no; IFS= read -r turns; } < "$f"
+  if [ ! -f "$no" ] && num "$turns" 2 && (( turns < 5 )) && [ -f "$om" ]; then
     while IFS= read -r line || [ -n "$line" ]; do
       case $line in *"Official name:"* | *"Your official name is"*) rm -f -- "$f"; return 1 ;; esac
     done < "$om"
-    { printf '%s\n' "$om" "$mark" "$(( turns + 1 ))" > "$f"; } 2>/dev/null
+    { printf '%s\n' "$om" "$no" "$(( turns + 1 ))" > "$f"; } 2>/dev/null
     return 0
   fi
   rm -f -- "$f"

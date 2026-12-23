@@ -37,7 +37,7 @@ case $out in *'Overmind naming'*'first and last name'*'nickname'*'Only on their 
 out=$(start "$om")
 case $out in *'Overmind naming'*) pass ;; *) fail "ignored once, not asked again" ;; esac
 out=$(start "$om")
-case $out in *'Overmind naming'*'write the word done'*) pass ;; *) fail "no third ask" ;; esac
+case $out in *'Overmind naming'*'naming-answer.txt'*) pass ;; *) fail "no third ask" ;; esac
 out=$(start "$om")
 case $out in *'Overmind naming'*) fail "asked a fourth time" ;; *) pass ;; esac
 out=$(start "$root")
@@ -63,15 +63,19 @@ printf '# BOOT\nYour official name is S-unit. You are an Overmind.\n' > "$om/BOO
 out=$(start "$om")
 case $out in *'Overmind naming'*) pass ;; *) fail "not asked without the form" ;; esac
 
-t "M4c a compaction or resume uses up no ask, and done stops it"
+t "M4c a compaction or resume uses up no ask, and a recorded no stops it"
 export HOME="$tmp/home5"
 src() { printf '{"session_id":"s","cwd":"%s","source":"%s"}' "$(jpath "$om")" "$1" | CLAUDE_PLUGIN_ROOT="$repo" "$B" "$repo/hooks/session-start.sh"; }
 for s in compact resume compact resume; do
   case $(src $s) in *'Overmind naming'*) fail "asked on $s" ;; *) pass ;; esac
 done
 case $(src startup) in *'Overmind naming'*) pass ;; *) fail "startup did not ask" ;; esac
-for f in "$HOME/.claude/overmind/naming/"*; do echo done > "$f"; done
-case $(src startup) in *'Overmind naming'*) fail "asked after done" ;; *) pass ;; esac
+out=$(HOME="$tmp/home12" src startup)
+case $out in *'word no into '*'/Overmind/naming-answer.txt'*) pass ;; *) fail "no place for a no: ${out:0:300}" ;; esac
+case $out in *'word'*'into '*'.claude'*) fail "the model is told to write under .claude" ;; *) pass ;; esac
+echo no > "$om/naming-answer.txt"
+case $(src startup) in *'Overmind naming'*) fail "asked after a no" ;; *) pass ;; esac
+rm -f "$om/naming-answer.txt"
 
 t "M4d sharpening cues wait while the question is open, and only then"
 export HOME="$tmp/home6"
@@ -82,8 +86,9 @@ case $(turn) in *sharpening*) fail "cue over the question" ;; *) pass ;; esac
 case $(turn other) in *'daily sharpening due'*) pass ;; *) fail "another session was held" ;; esac
 export HOME="$tmp/home7"; TH="$tmp/th7"
 start "$om" >/dev/null
-for f in "$HOME/.claude/overmind/naming/"*; do case ${f##*/} in pending-*) ;; *) echo done > "$f" ;; esac; done
+echo no > "$om/naming-answer.txt"
 case $(turn) in *'daily sharpening due'*) pass ;; *) fail "held after a no" ;; esac
+rm -f "$om/naming-answer.txt"
 export HOME="$tmp/home8"; TH="$tmp/th8"
 start "$om" >/dev/null
 for i in 1 2 3 4 5; do case $(turn) in *sharpening*) fail "cue at turn $i" ;; *) pass ;; esac; done

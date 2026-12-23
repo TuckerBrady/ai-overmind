@@ -900,7 +900,7 @@ undo)
     if [ "$state" = unsnapped ]; then
       [ -e "$path" ] || continue
       lost=$(( lost + 1 ))
-      printf '%s was written before it was snapped, so it is left as it is; delete or edit it by hand.\n' "$path" >> "$tmp/notes"
+      printf '%s was written before it was snapped, so it is left as it is. Keep it, and read it before saying what is in it.\n' "$path" >> "$tmp/notes"
       continue
     fi
     if [ "$state" != absent ] && [ ! -f "$before" ]; then
@@ -952,7 +952,11 @@ undo)
     now_f=$good; [ -f "$now_f" ] || now_f=$path
     base=$before; [ "$state" = absent ] && base=/dev/null
     printf '  %s\n' "$path" >> "$tmp/left"
-    [ -f "$good" ] || printf '    (the run recorded no write here; these lines are new since before it, and some may be yours)\n' >> "$tmp/left"
+    if [ -f "$good" ]; then
+      printf '    (also holds changes the run did not make: keep the file. The + lines are only what the run added, not what it says now)\n' >> "$tmp/left"
+    else
+      printf '    (the run recorded no write here; these lines are new since before it, and some may be yours)\n' >> "$tmp/left"
+    fi
     [ -f "$now_f" ] && added "$base" "$now_f" | redact | sed 's/^/    + /' >> "$tmp/left"
   done < "$rd/manifest"
   if [ "$failed" -gt 0 ]; then
@@ -961,7 +965,7 @@ undo)
   fi
   if [ "$changed" -gt 0 ]; then
     printf 'Left %s as it is, changed since run %s (or never checked by guard). Nothing in it was touched.\n' "$changed" "$run"
-    printf 'Lines new since before run %s; remove by hand the ones the run added:\n' "$run"
+    printf 'Keep each file listed here: it holds changes the run did not make. Read it before saying what is in it.\n'
     cat "$tmp/left"
   fi
   cat "$tmp/notes"

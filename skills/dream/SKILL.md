@@ -112,6 +112,8 @@ ask says nothing.
 
 `/dream undo` runs `runs`, takes the newest `dream-` run marked `kept`, and runs `undo <run>`. Say what
 it printed. With none, say there is nothing to undo. A file changed since the run is never touched:
-undo names it and lists the lines new since before the pass, some of which may be the human's own. Say so plainly and show them. If the human says yes to
-removing them, edit the file as a new run (`snap`, edit, `guard <run> <file>`). Undo never touches the
+undo names it and lists lines with `+`. Read a kept file before you say anything about what is in it,
+because the listed lines are not the whole file, and never offer to delete it. Say plainly that it was
+kept and show the listed lines. If the human says yes to removing lines the pass added, edit the file as a
+new run (`snap`, take out only those lines, `guard <run> <file>`). Undo never touches the
 daily run's record.
