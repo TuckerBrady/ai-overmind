@@ -20,6 +20,8 @@ Twelve capabilities work out of the box: **team building**, **handoffs**, **disp
 
 **Your Overmind has a proper name.** It is "<First> <Last>'s Overmind", with a nickname if you like. New teams are asked for both names; the old initial-and-"bot" names are no longer offered. If you already have a team, your Overmind asks you the next time you start a session in its own folder or at the team root (up to three times until you answer), and changes its own boot layer only if you say yes (you can keep your current name as the nickname). No folder, key, ledger file or session is renamed. Sharpening reminders wait while the question is open.
 
+**One winner on Ubuntu 26.04.** Its `mkdir` can tell two processes that each made the same folder, so two sessions could claim one brief, hand out one mission ID twice or lose a handoff. The locks no longer rely on `mkdir` alone.
+
 **Retirement switch.** `hooks/retirement.conf` carries a date, blank today, so nothing changes. If a release ever sets `retire_on`, sessions are told ahead of time and where to move; from that date the session-start and TARS hooks stop. The twin guard stays on, and none of your files are touched.
 
 ## What's New in v5.1.1

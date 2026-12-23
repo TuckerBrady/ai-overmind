@@ -233,12 +233,25 @@ fi
 
 if [ $check -eq 1 ]; then emit_fields; echo "CLAIMABLE"; exit 0; fi
 
+# own_dir DIR [FILE] [TEXT]: take DIR for this process. mkdir alone does not
+# decide it: uutils mkdir (Ubuntu 26.04) reports success to two callers that
+# race. The winner is the one that creates DIR/FILE, which noclobber makes
+# exclusive.
+own_dir() {
+  mkdir "$1" 2>/dev/null || return 1
+  set -C
+  { printf '%s' "${3:-}" > "$1/${2:-.won}"; } 2>/dev/null
+  set -- $?
+  set +C
+  return "$1"
+}
+
 # ---- 3. claim
 if [ "$mission" = NONE ]; then key="SELF-$HDR_WC"; else key="$mission-$HDR_WC"; fi
 cdir="$seatdir/.go-claim"
 mkdir -p "$cdir" 2>/dev/null
 [ -L "$cdir" ] && refuse UNKNOWN_TYPE ".go-claim is a symlink"
-if ! mkdir "$cdir/$key" 2>/dev/null; then
+if ! own_dir "$cdir/$key"; then
   # The winner writes its owner file right after its mkdir; give it up to 3 s.
   o=""; n=0
   while [ ! -f "$cdir/$key/owner" ] && [ $n -lt 30 ]; do sleep 0.1 2>/dev/null || sleep 1; n=$((n+1)); done

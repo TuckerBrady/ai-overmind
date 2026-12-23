@@ -149,7 +149,19 @@ MAXL=2048
 # are scoped to the team root (amendment A-12): rootkey sets rk to the cksum
 # of the pinned root path, resolved to its physical form (cd -P, pwd -P) so
 # two spellings of one folder share their claims. Computed once per turn.
-claim() { mkdir "$home/claims/$1" 2>/dev/null; }
+# own_dir DIR [FILE] [TEXT]: take DIR for this process. mkdir alone does not
+# decide it: uutils mkdir (Ubuntu 26.04) reports success to two callers that
+# race. The winner is the one that creates DIR/FILE, which noclobber makes
+# exclusive.
+own_dir() {
+  mkdir "$1" 2>/dev/null || return 1
+  set -C
+  { printf '%s' "${3:-}" > "$1/${2:-.won}"; } 2>/dev/null
+  set -- $?
+  set +C
+  return "$1"
+}
+claim() { own_dir "$home/claims/$1"; }
 rk=""
 rootkey() {
   [ -n "$rk" ] && return
@@ -913,12 +925,11 @@ collective_check() {
 # older than 120 s is a crashed check's, and is broken.
 collective_job() {
   local lk="$coll/lock" la="" f tmpf pf
-  if ! mkdir "$lk" 2>/dev/null; then
+  if ! own_dir "$lk" at "$now"; then
     [ -f "$lk/at" ] && read -r -n 64 la < "$lk/at"
     num "$la" 12 && (( now - la < 120 && now >= la )) && return 0
-    rm -rf "$lk"; mkdir "$lk" 2>/dev/null || return 0
+    rm -rf "$lk"; own_dir "$lk" at "$now" || return 0
   fi
-  printf '%s\n' "$now" > "$lk/at"
   for f in "$coll"/pending.*; do [ -f "$f" ] && [ ! -s "$f" ] && rm -f "$f"; done
   crecs=""
   collective_check

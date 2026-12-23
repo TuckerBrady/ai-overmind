@@ -42,9 +42,21 @@ ts=$(date '+%Y%m%d-%H%M')
 LOCK=""
 unlock() { [ -n "$LOCK" ] && rm -rf "$LOCK"; LOCK=""; }
 trap unlock EXIT
+# own_dir DIR [FILE] [TEXT]: take DIR for this process. mkdir alone does not
+# decide it: uutils mkdir (Ubuntu 26.04) reports success to two callers that
+# race. The winner is the one that creates DIR/FILE, which noclobber makes
+# exclusive.
+own_dir() {
+  mkdir "$1" 2>/dev/null || return 1
+  set -C
+  { printf '%s' "${3:-}" > "$1/${2:-.won}"; } 2>/dev/null
+  set -- $?
+  set +C
+  return "$1"
+}
 lock() { # seat-folder: take <seat>/.handoff.lock, waiting up to 15 s
   local l="$1/.handoff.lock" n=0 e now
-  while ! mkdir "$l" 2>/dev/null; do
+  while ! own_dir "$l" at; do
     e=""; [ -f "$l/at" ] && IFS= read -r e < "$l/at"
     now=$(date +%s)
     case $e in ''|*[!0-9]*) ;; *) [ $((now - e)) -gt 30 ] && { rm -rf "$l"; continue; } ;; esac

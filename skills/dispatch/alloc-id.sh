@@ -21,6 +21,18 @@ set -u
 root=${1%/}; prefix=$2
 [[ $prefix =~ ^[A-Z][A-Z0-9]{0,4}$ ]] || { echo "alloc-id: prefix must be a capital letter and up to four more capitals or digits" >&2; exit 2; }
 [ -d "$root" ] || { echo "alloc-id: no team root at $root" >&2; exit 2; }
+# own_dir DIR [FILE] [TEXT]: take DIR for this process. mkdir alone does not
+# decide it: uutils mkdir (Ubuntu 26.04) reports success to two callers that
+# race. The winner is the one that creates DIR/FILE, which noclobber makes
+# exclusive.
+own_dir() {
+  mkdir "$1" 2>/dev/null || return 1
+  set -C
+  { printf '%s' "${3:-}" > "$1/${2:-.won}"; } 2>/dev/null
+  set -- $?
+  set +C
+  return "$1"
+}
 ids="$root/_ids"
 if [ -L "$ids" ]; then echo "alloc-id: $ids is a symlink; refusing" >&2; exit 2; fi
 mkdir -p "$ids" 2>/dev/null || { echo "alloc-id: cannot create $ids" >&2; exit 2; }
@@ -46,7 +58,7 @@ done
 n=$((max + 1)); tries=0
 while [ $tries -lt 1000 ]; do
   id=$(printf '%s-%03d' "$prefix" "$n")
-  if mkdir "$ids/$id" 2>/dev/null; then echo "$id"; exit 0; fi
+  if own_dir "$ids/$id"; then echo "$id"; exit 0; fi
   n=$((n + 1)); tries=$((tries + 1))
 done
 echo "alloc-id: no free ID after 1000 tries" >&2
