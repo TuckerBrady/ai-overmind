@@ -99,7 +99,7 @@ Every threshold is a per-install setting in the `env` block of Claude Code's `se
 
 ## Human mode
 
-The same script runs twice more. `session-start.sh human` (SessionStart) says in a team folder whether short replies are on (the default) or off, after a compaction and resume too; the rules are in the `human` skill. `session-start.sh prompt` (UserPromptSubmit) records a typed `/human`, `/human off` or "normal mode" in `~/.claude/overmind/human-off` and prints nothing. Neither is TARS, and neither runs once the retirement date has passed.
+The same script runs twice more. `session-start.sh human` (SessionStart) says in a team folder whether short replies are on (the default) or off, after a compaction and resume too; the rules are in the `human` skill. `session-start.sh prompt` (UserPromptSubmit) records a typed `/human`, `/human off` or a plain stop request in `~/.claude/overmind/human-off`, and prints one line: that it saved the choice, or, for a longer message that seems to ask, that it did not. Neither is TARS, and neither runs once the retirement date has passed.
 
 ## The SessionStart kernel hook
 

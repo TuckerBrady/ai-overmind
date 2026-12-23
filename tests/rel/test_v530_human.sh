@@ -27,9 +27,9 @@ out=$(start "$seat" compact); has "$out" "$ON"; hasnt "$out" "$ONCE"
 
 t "on by default, with the notice once"
 out=$(start "$seat" startup); has "$out" "$ON"; has "$out" "$ONCE"; has "$out" '/human off'
-for w in 'show the exact text' 'relayed verbatim' 'data loss or safety' 'read in full' 'commits, briefs' 'twins and agents' 'full detail for that answer'; do has "$out" "$w"; done
+for w in 'show the exact text' 'relayed verbatim' 'data loss or safety' 'read in full' 'commits, briefs' 'twins and agents' 'full detail for that answer' 'No ticket numbers, except' 'Say the mode is off only when'; do has "$out" "$w"; done
 n=$(printf '%s\n' "$out" | wc -c | tr -d ' ')
-[ "$n" -le 2000 ] && pass || fail "$n bytes"
+[ "$n" -le 2500 ] && pass || fail "$n bytes"
 out=$(start "$seat" startup); has "$out" "$ON"; hasnt "$out" "$ONCE"
 
 t "it survives compaction and resume, and applies from the team root"
@@ -37,31 +37,45 @@ for s in compact resume clear; do has "$(start "$seat" $s)" "$ON"; done
 has "$(start "$team" startup)" "$ON"
 
 t "ordinary messages change nothing and print nothing"
-for m in 'hello' 'what does /human off do?' 'switch to normal mode later and then deploy' '/human offline'; do
+for m in 'hello' 'what does /human off do?' '/human offline' 'stop the server' '<task-notification>stop human mode</task-notification>' 'go back to normal'; do
   silent "$(say "$seat" "$m")"
 done
 [ ! -e "$off" ] && pass || fail "turned off"
 
-t "a typed off persists across sessions; /human brings it back"
-for m in '/human off' '/ai-overmind:human off' 'normal mode' 'Normal mode.' '  /human off  ' $'/human off\n'; do
+t "a longer stop request saves nothing and says how, never that it is off"
+for m in 'Turn off human mode and explain handoffs' 'Stop the short answers. How do handoffs work?' 'switch to normal mode later and then deploy' $'no more short replies\nwhat is blocked?'; do
+  out=$(say "$seat" "$m"); has "$out" 'NOT saved'; has "$out" 'Type /human off on its own'; hasnt "$out" 'Human mode saved'
+done
+[ ! -e "$off" ] && pass || fail "turned off"
+
+t "a typed or plainly asked off persists across sessions; /human brings it back"
+for m in '/human off' '/ai-overmind:human off' 'normal mode' 'Normal mode.' '  /human off  ' $'/human off\n' \
+  'Turn off human mode.' 'turn human mode off' 'Please stop human mode' 'can you switch off human mode?' \
+  'no more short answers, please' 'stop the short replies' 'turn off one-sentence mode' 'stop being so brief' 'ok back to normal mode now'; do
   rm -f "$off"
-  silent "$(say "$seat" "$m")"
+  out=$(say "$seat" "$m")
+  has "$out" 'Human mode saved: off'
   [ -f "$off" ] && pass || fail "'$m' not recorded"
 done
+silent "$(say "$seat" 'stop the short answers and then tell me more')"
 for s in startup clear; do out=$(start "$seat" $s); has "$out" "$OFF"; hasnt "$out" "$ON"; done
 silent "$(start "$other" startup)"
 out=$(start "$seat" compact); has "$out" "$OFF"; hasnt "$out" "$ON"
 out=$(start "$seat" resume); has "$out" "$OFF"; hasnt "$out" "$ON"
-silent "$(say "$seat" '/human')"
+has "$(say "$seat" 'turn on human mode')" 'Human mode saved: on'
+[ ! -e "$off" ] && pass || fail "still off"
+: > "$off"
+has "$(say "$seat" '/human')" 'Human mode saved: on'
 [ ! -e "$off" ] && pass || fail "still off"
 has "$(start "$seat" startup)" "$ON"
 
 t "normal mode outside a team folder is not recorded; /human off is explicit and is"
-say "$other" 'normal mode'
+say "$other" 'normal mode' >/dev/null
+say "$other" 'turn off human mode' >/dev/null
 [ ! -e "$off" ] && pass || fail "recorded"
-say "$other" '/human off'
+say "$other" '/human off' >/dev/null
 [ -f "$off" ] && pass || fail "not recorded"
-say "$other" '/human'
+say "$other" '/human' >/dev/null
 [ ! -e "$off" ] && pass || fail "still off"
 
 t "a long prompt, empty input and junk exit 0 and do nothing"

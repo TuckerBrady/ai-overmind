@@ -17,7 +17,8 @@
 # output budget is untouched:
 #   session-start.sh human    SessionStart: prints the human mode rules.
 #   session-start.sh prompt   UserPromptSubmit: records a typed /human,
-#                             /human off or "normal mode". Prints nothing.
+#                             /human off or a plain stop request, and says
+#                             "Human mode saved: ..." only when it did.
 # The choice is one marker, ~/.claude/overmind/human-off, written here by the
 # hook so the model never writes under ~/.claude.
 #
@@ -77,7 +78,7 @@ human_start() {
   fi
   printf '%s\n' \
     '# HUMAN MODE IS ON' \
-    'On by default in team folders (ai-overmind). It shapes only your replies to the human: one plain sentence (one per part of a two-part question), the answer first, no ticket numbers, ids, file names or tool names, and a closing question only when a real decision waits on them.' \
+    'On by default in team folders (ai-overmind). It shapes only your replies to the human: one plain sentence (one per part of a two-part question), the answer first, no ids, file names or tool names, and a closing question only when a real decision waits on them. No ticket numbers, except one they need in order to act or hand work off (what is next, a ticket just created).' \
     'It never trims:' \
     '- anything they must approve: show the exact text of the push, post, send or delete, in full;' \
     '- `TARS:` lines, relayed verbatim;' \
@@ -85,7 +86,7 @@ human_start() {
     '- content they asked to read in full;' \
     '- files, commits, briefs, and reports to or from twins and agents, or anything a program will read.' \
     'A request for detail ("more", "explain") gets full detail for that answer. Do the work as usual and skip no check. Another reply style they ask for replaces this one.' \
-    'They end it with `/human off` or "normal mode", typed on its own, and it stays off in later sessions. `/human` turns it back on. If they ask to end it inside a longer message, stop and tell them to type `/human off` so it stays off.'
+    'ENDING IT, which outranks the rules above. Only the hook saves the choice, and it says so with a "Human mode saved:" line beside that message. Say the mode is off only when that line is there. When a message asks to end short replies and has no such line, answer the whole message in full, and make the last line of your final answer exactly "Type /human off on its own to keep short replies off." `/human` turns it back on.'
   # The human is told once, on a new session, never on a compaction or resume.
   [ -z "$1" ] || return 0
   [ -z "$dir" ] || [ ! -f "$dir/human-told" ] || return 0
@@ -96,26 +97,54 @@ human_start() {
   return 0
 }
 
-# human_record INPUT TEAM -- TEAM is 1 in a team folder. Only a whole message
-# counts. "normal mode" also ends other styles, so it counts in a team folder
-# only; the /human commands count anywhere.
+# human_record INPUT TEAM -- TEAM is 1 in a team folder. A choice is saved
+# only when the whole message is the command or a plain request for it. The
+# /human commands count anywhere; everything else counts in a team folder only
+# ("normal mode" also ends other styles). A longer message that seems to ask
+# for an end saves nothing and tells the model to say how.
 human_record() {
-  local re='"prompt"[[:space:]]*:[[:space:]]*"[[:space:]]*([^"\\]{1,60})(\\[nrt]|[[:space:]])*"'
+  local re='"prompt"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
   local said="" dir="${HOME:+$HOME/.claude/overmind}"
+  local pre='^((ok|okay|hey|please|now|can you|could you)[,[:space:]]+)*'
+  local post='([,[:space:]]+(please|now|thanks|thank you|again|for good))*$'
+  local short='(short|brief|one[- ]sentence) (answers|replies|mode)'
+  local stop='(normal mode|(go |switch )?back to normal mode|human mode off'
+  stop="$stop|(turn|switch) off (the )?human mode|(turn|switch) human mode off"
+  stop="$stop|(stop|disable|exit|end|quit|leave) human mode"
+  stop="$stop|((turn|switch) off|stop|disable|end|no more) (the |these |your )?$short"
+  stop="$stop|(turn|switch) (the |your )?$short off"
+  stop="$stop|stop (being|answering) (so )?(short|brief))"
+  local go='(human mode( on)?|(turn|switch) on (the )?human mode|(turn|switch) human mode on)'
+  local verb='(stop|turn off|switch off|disable|quit|no more|enough|drop|lose|end)'
+  local thing='(human mode|short (answers|replies)|short replies|one[- ]sentence|being (so )?(short|brief))'
+  local asks="(^|[^a-z])$verb[^a-z].{0,30}$thing|$thing.{0,12} off([^a-z]|\$)|normal mode"
   [[ "$1" =~ $re ]] || return 0
   said="${BASH_REMATCH[1]}"
   [ -n "$dir" ] || return 0
-  # Trailing spaces and full stops do not matter, nor does case.
+  said="${said//\\n/ }"
+  said="${said//\\r/ }"
+  said="${said//\\t/ }"
+  # Outer spaces and closing punctuation do not matter, nor does case.
+  said="${said#"${said%%[![:space:]]*}"}"
   while [ -n "$said" ]; do
-    case "$said" in *[[:space:].!]) said="${said%?}" ;; *) break ;; esac
+    case "$said" in *[[:space:].!?]) said="${said%?}" ;; *) break ;; esac
   done
   shopt -s nocasematch
   case "$said" in
     "/human off" | "/ai-overmind:human off") human_set off "$dir" ;;
-    "normal mode") [ -z "$2" ] || human_set off "$dir" ;;
     "/human" | "/human on" | "/ai-overmind:human" | "/ai-overmind:human on") human_set on "$dir" ;;
-    "human mode" | "human mode on") [ -z "$2" ] || human_set on "$dir" ;;
-    "human mode off") [ -z "$2" ] || human_set off "$dir" ;;
+    "/"* | "<"*) ;;
+    *)
+      if [ -z "$2" ]; then
+        :
+      elif [[ "$said" =~ $pre$stop$post ]]; then
+        human_set off "$dir"
+      elif [[ "$said" =~ $pre$go$post ]]; then
+        human_set on "$dir"
+      elif [ ! -f "$dir/human-off" ] && [[ "$said" =~ $asks ]]; then
+        printf '%s\n' 'Human mode was NOT saved as off. If this message asks you to end short replies, answer the whole message in full, and make the last line of your final answer exactly "Type /human off on its own to keep short replies off." Do not say it is off.'
+      fi
+      ;;
   esac
   shopt -u nocasematch
   return 0
@@ -123,11 +152,13 @@ human_record() {
 
 human_set() {
   if [ "$1" = on ]; then
-    [ ! -f "$2/human-off" ] || rm -f -- "$2/human-off"
+    [ ! -f "$2/human-off" ] || rm -f -- "$2/human-off" || return 0
+    printf '%s\n' "Human mode saved: on."
     return 0
   fi
   [ -d "$2" ] || mkdir -p "$2" || return 0
-  : > "$2/human-off"
+  : > "$2/human-off" || return 0
+  printf '%s\n' "Human mode saved: off. It stays off in later sessions; reply normally from now on."
 }
 
 main() {

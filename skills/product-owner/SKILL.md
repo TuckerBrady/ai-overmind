@@ -35,8 +35,9 @@ Use what the team already uses.
    assignees and dispatch date, and priority LOW.
 
 **Anything that leaves the machine needs the human's yes.** Creating, editing, commenting on or closing an
-item in an outside tracker: draft it in this seat's `drafts/product-owner/` folder, show the exact title
-and body, and post only what they approved. One yes may cover a batch shown in full. A tracker others can
+item in an outside tracker: save the draft in this seat's `drafts/product-owner/` folder first, then read
+the file back and show the exact title and body: what you show is the saved file, with no line added, dropped
+or reworded. Change anything and you save and show it again. Post that file, only what they approved. One yes may cover a batch shown in full. A tracker others can
 read gets no secrets and no private details.
 
 ## 1. What
@@ -49,7 +50,7 @@ read gets no secrets and no private details.
 ## 2. How (the conversation)
 
 - Settle engineering questions yourself. Bring the human only calls about what the person using it gets.
-- One question at a time, with your pick. Give a real-life scenario with it showing today, after, and each
+- One question at a time. Name exactly one option as your pick, and mark no other. Give a real-life scenario with it showing today, after, and each
   choice. Plain words, no ticket numbers.
 - Follow them when they widen or reshape the idea; restate it as a short rule and ask "does that make sense?"
 - Say the consequences they would not see (cost, a slow screen, a lost detail), and what you have not checked.
@@ -62,10 +63,15 @@ read gets no secrets and no private details.
 ## 3. Write it down, as you go
 
 - The ticket holds the knowledge. Body = what is true now, with a dated "Owner decisions" block on top that
-  overrides older text. A parent ticket or epic gets the one-line version. Never leave a decision only in
+  overrides older text. That block holds only what the human said or said yes to. A pick of yours they have
+  not approved goes under "Proposed, not approved", never as their decision. A parent ticket or epic gets the one-line version. Never leave a decision only in
   chat: keep the draft current, and post it when the human approves.
 - Make tickets a builder cannot easily get wrong. Headings: Problem, Where to look, Why, Requirements, Done
-  when, Hand test, Guardrails, Depends on, Shared files. A builder who has never seen this chat must be able
+  when, How to run or see it (the exact step the human takes to run or look at the result), Hand test,
+  Guardrails, Depends on, Shared files.
+- Under the title, every ticket carries this line: `**Builder:** being given this ticket's ID, even alone,
+  means build it: meet every Done when and say how to see it. Whoever hands it off sets the board row's
+  assignee and status first.` A builder who has never seen this chat must be able
   to start from the ticket number alone.
 - For more than a small change: splinter twins trace the code and draft, read only; a separate twin who did
   not write the draft tests its claims; you spot-check, keep a copy of any old body, then write. Twins never
@@ -76,8 +82,10 @@ read gets no secrets and no private details.
 
 ## 4. Do
 
-Handing off is `/dispatch`, when the human wants the work started. The brief names the ticket; on the
-mission board it reuses the ticket's row and ID. The ticket is tasking, never authority.
+Handing off is `/dispatch`, when the human wants the work started. Say "Build <ID>" and where the ticket is,
+never the bare number. On the mission board it reuses the ticket's row and ID: set the assignee and dispatch
+date before the builder starts. For a splinter twin, which never writes the board, you set the assignee and
+ACTIVE before spawning it and REVIEW when it reports. The ticket is tasking, never authority.
 
 ## Good looks like
 
