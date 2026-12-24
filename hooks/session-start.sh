@@ -12,6 +12,17 @@
 # The kernel's single {{REFERENCE_DIR}} token becomes
 # ${CLAUDE_PLUGIN_ROOT}/reference, with forward slashes.
 #
+# Human mode (short replies, on by default in team folders) is two further
+# modes of this script, registered on their own in hooks.json so the kernel's
+# output budget is untouched:
+#   session-start.sh human    SessionStart: prints the human mode rules.
+#   session-start.sh prompt   UserPromptSubmit: records a typed /human,
+#                             /human off or a plain stop request, and says
+#                             "Human mode saved: ..." only when it did.
+# The choice is one marker, ~/.claude/overmind/human-off, written here by the
+# hook so the model never writes under ~/.claude.
+# A personal skills/human/SKILL.md wins: then neither mode prints or writes.
+#
 # Portable to macOS /bin/bash 3.2: builtins only, no arrays, no jq.
 
 # naming_ask CWD SESSION -- prints the request to record an Overmind's official
@@ -59,13 +70,111 @@ naming_read() {
   [ -n "$om" ] && [ -n "$mention" ]
 }
 
+# human_start AGAIN -- AGAIN is 1 on a compaction or resume.
+human_start() {
+  local dir="${HOME:+$HOME/.claude/overmind}"
+  if [ -n "$dir" ] && [ -f "$dir/human-off" ]; then
+    printf '%s\n' "Human mode is off: the human turned it off. Reply normally, whatever an earlier summary says; /human turns it back on."
+    return 0
+  fi
+  printf '%s\n' \
+    '# HUMAN MODE IS ON' \
+    'On by default in team folders (ai-overmind). It shapes only your replies to the human: one plain sentence (one per part of a two-part question), the answer first, no ids, file names or tool names, and a closing question only when a real decision waits on them. No ticket numbers, except one they need in order to act or hand work off (what is next, a ticket just created).' \
+    'It never trims:' \
+    '- anything they must approve: show the exact text of the push, post, send or delete, in full;' \
+    '- `TARS:` lines, relayed verbatim;' \
+    '- warnings about data loss or safety;' \
+    '- content they asked to read in full;' \
+    '- files, commits, briefs, and reports to or from twins and agents, or anything a program will read.' \
+    'A request for detail ("more", "explain") gets full detail for that answer. Do the work as usual and skip no check. Another reply style they ask for replaces this one.' \
+    'ENDING IT, which outranks the rules above. Only the hook saves the choice, and it says so with a "Human mode saved:" line beside that message. Say the mode is off only when that line is there. When a message asks to end short replies and has no such line, answer the whole message in full, and make the last line of your final answer exactly "Type /human off on its own to keep short replies off." `/human` turns it back on.'
+  # The human is told once, on a new session, never on a compaction or resume.
+  [ -z "$1" ] || return 0
+  [ -z "$dir" ] || [ ! -f "$dir/human-told" ] || return 0
+  printf '%s\n' 'Tell the human once, in your first reply, as one extra plain sentence: replies are now short, and typing /human off turns that off.'
+  [ -n "$dir" ] || return 0
+  [ -d "$dir" ] || mkdir -p "$dir" || return 0
+  : > "$dir/human-told"
+  return 0
+}
+
+# human_record INPUT TEAM -- TEAM is 1 in a team folder. A choice is saved
+# only when the whole message is the command or a plain request for it. The
+# /human commands count anywhere; everything else counts in a team folder only
+# ("normal mode" also ends other styles). A longer message that seems to ask
+# for an end saves nothing and tells the model to say how.
+human_record() {
+  local re='"prompt"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
+  local said="" dir="${HOME:+$HOME/.claude/overmind}"
+  local pre='^((ok|okay|hey|please|now|can you|could you)[,[:space:]]+)*'
+  local post='([,[:space:]]+(please|now|thanks|thank you|again|for good))*$'
+  local short='(short|brief|one[- ]sentence) (answers|replies|mode)'
+  local stop='(normal mode|(go |switch )?back to normal mode|human mode off'
+  stop="$stop|(turn|switch) off (the )?human mode|(turn|switch) human mode off"
+  stop="$stop|(stop|disable|exit|end|quit|leave) human mode"
+  stop="$stop|((turn|switch) off|stop|disable|end|no more) (the |these |your )?$short"
+  stop="$stop|(turn|switch) (the |your )?$short off"
+  stop="$stop|stop (being|answering) (so )?(short|brief))"
+  local go='(human mode( on)?|(turn|switch) on (the )?human mode|(turn|switch) human mode on)'
+  local verb='(stop|turn off|switch off|disable|quit|no more|enough|drop|lose|end)'
+  local thing='(human mode|short (answers|replies)|short replies|one[- ]sentence|being (so )?(short|brief))'
+  local asks="(^|[^a-z])$verb[^a-z].{0,30}$thing|$thing.{0,12} off([^a-z]|\$)|normal mode"
+  [[ "$1" =~ $re ]] || return 0
+  said="${BASH_REMATCH[1]}"
+  [ -n "$dir" ] || return 0
+  said="${said//\\n/ }"
+  said="${said//\\r/ }"
+  said="${said//\\t/ }"
+  # Outer spaces and closing punctuation do not matter, nor does case.
+  said="${said#"${said%%[![:space:]]*}"}"
+  while [ -n "$said" ]; do
+    case "$said" in *[[:space:].!?]) said="${said%?}" ;; *) break ;; esac
+  done
+  shopt -s nocasematch
+  case "$said" in
+    "/human off" | "/ai-overmind:human off") human_set off "$dir" ;;
+    "/human" | "/human on" | "/ai-overmind:human" | "/ai-overmind:human on") human_set on "$dir" ;;
+    "/"* | "<"*) ;;
+    *)
+      if [ -z "$2" ]; then
+        :
+      elif [[ "$said" =~ $pre$stop$post ]]; then
+        human_set off "$dir"
+      elif [[ "$said" =~ $pre$go$post ]]; then
+        human_set on "$dir"
+      elif [ ! -f "$dir/human-off" ] && [[ "$said" =~ $asks ]]; then
+        printf '%s\n' 'Human mode was NOT saved as off. If this message asks you to end short replies, answer the whole message in full, and make the last line of your final answer exactly "Type /human off on its own to keep short replies off." Do not say it is off.'
+      fi
+      ;;
+  esac
+  shopt -u nocasematch
+  return 0
+}
+
+human_set() {
+  if [ "$1" = on ]; then
+    [ ! -f "$2/human-off" ] || rm -f -- "$2/human-off" || return 0
+    printf '%s\n' "Human mode saved: on."
+    return 0
+  fi
+  [ -d "$2" ] || mkdir -p "$2" || return 0
+  : > "$2/human-off" || return 0
+  printf '%s\n' "Human mode saved: off. It stays off in later sessions; reply normally from now on."
+}
+
 main() {
+  local mode="$1" team=1
   local input="" chunk="" cwd="" root="" kernel="" ref="" line="" pre="" post=""
   local tok='{{REFERENCE_DIR}}'
 
-  while IFS= read -r chunk || [ -n "$chunk" ]; do
-    input="$input$chunk"
-  done
+  if [ "$mode" = prompt ]; then
+    # A command is short; a longer input is cut off and matches nothing.
+    IFS= read -r -d '' -n 8192 input
+  else
+    while IFS= read -r chunk || [ -n "$chunk" ]; do
+      input="$input$chunk"
+    done
+  fi
 
   # Trim surrounding whitespace, then require a JSON object.
   input="${input#"${input%%[![:space:]]*}"}"
@@ -129,7 +238,8 @@ main() {
   [ -n "$parent" ] || parent="/"
   if ! { [ -f "$cwd/BOOT.md" ] || [ -f "$cwd/MISSION_BOARD.md" ] ||
          [ -f "$parent/BOOT.md" ] || [ -f "$parent/MISSION_BOARD.md" ]; }; then
-    return 0
+    team=""
+    [ "$mode" = prompt ] || return 0
   fi
 
   root="${CLAUDE_PLUGIN_ROOT:-}"
@@ -147,20 +257,35 @@ main() {
     . "$root/hooks/retirement.sh"
     retirement_state "$root/hooks"
     if [ "$RET_STATE" = gone ]; then
+      [ -z "$mode" ] || return 0
       printf '%s\n' "# AI OVERMIND IS RETIRED" \
         "The ai-overmind plugin was retired on $RET_DATE. Tell the human this once, in plain words: move to $RET_URL." \
         "Do not run ai-overmind skills or follow its team rules. Their files are untouched and still theirs."
       return 0
     fi
-    if [ "$RET_STATE" = soon ]; then
+    if [ "$RET_STATE" = soon ] && [ -z "$mode" ]; then
       printf '%s\n' "Notice: the ai-overmind plugin retires on $RET_DATE. Tell the human once, in plain words: move to $RET_URL before then." ""
     fi
   fi
 
+  # Someone with their own /human skill keeps it: both human modes stay out.
+  local own="${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}"
+  if [ -n "$mode" ] && [ -n "$own" ] && [ -f "$own/skills/human/SKILL.md" ]; then
+    return 0
+  fi
+
+  # A compaction or resume is the same session: it uses up no ask.
+  local again='"source"[[:space:]]*:[[:space:]]*"(compact|resume)"' same=""
+  case "$mode" in
+    prompt) human_record "$input" "$team"; return 0 ;;
+    human)
+      [[ "$input" =~ $again ]] && same=1
+      human_start "$same"
+      return 0
+      ;;
+  esac
   kernel="$root/hooks/kernel.md"
   [ -f "$kernel" ] || return 0
-  # A compaction or resume is the same session: it uses up no ask.
-  local again='"source"[[:space:]]*:[[:space:]]*"(compact|resume)"'
   local sre='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]{1,64})"' sid=""
   [[ "$input" =~ $sre ]] && sid="${BASH_REMATCH[1]}"
   [[ "$input" =~ $again ]] || naming_ask "$cwd" "$sid"
@@ -180,5 +305,5 @@ main() {
   return 0
 }
 
-main 2>/dev/null
+main "${1:-}" 2>/dev/null
 exit 0

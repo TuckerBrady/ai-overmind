@@ -233,7 +233,7 @@ and say why.
   update or reinstall the plugin, then start a fresh session. On Windows, TARS needs Git Bash.
 - **Kernel hook.** The same `hooks/hooks.json` registers `SessionStart` →
   `bash "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"` with matcher `""`. Anything else (for
-  example a `cat` of a firmware file) → FAIL, *fix:* update the plugin to 5.0.0 or later.
+  example a `cat` of a firmware file) → FAIL. The same event also runs `session-start.sh" human`, and `UserPromptSubmit` runs `session-start.sh" prompt` (human mode). Any of these missing → FAIL, *fix:* update the plugin to 5.0.0 or later.
 - **Boot step.** The Overmind's `BOOT.md` carries the **MISSION WATCH** step (canonical text in
   `../../reference/dispatch.md`, Step 5). Missing, or still titled **MOTHER — MISSION WATCH** → FAIL, *fix:*
   replace it with the canonical step, with a dated change-log line naming the author.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/l7/test_release.sh -- OPS-092 section 4 and 1.1.1, 0.3: packaging for
-# v5.2.0. Cases P1 to P7.
+# v5.2.0, with the version cases carried forward to v5.3.0. Cases P1 to P7.
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 g() { tr -d '\r' < "$repo/$1"; }
 
@@ -25,20 +25,22 @@ for f in "$repo"/mcp/firmware/reference/*.md; do
 done
 expect "stale or differing:$bad" test -z "$bad"
 
-t "P3 both versions are 5.2.0 and the marketplace metadata stays 1.0.0"
+t "P3 both versions are 5.3.0 and the marketplace metadata stays 1.0.0"
 pv=$(g .claude-plugin/plugin.json | sed -n 's/.*"version": *"\([^"]*\)".*/\1/p')
-expect "plugin.json: $pv" test "$pv" = 5.2.0
+expect "plugin.json: $pv" test "$pv" = 5.3.0
 mv=$(g .claude-plugin/marketplace.json | sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' | tr '\n' ' ')
-expect "marketplace.json versions: $mv" test "$mv" = '1.0.0 5.2.0 '
+expect "marketplace.json versions: $mv" test "$mv" = '1.0.0 5.3.0 '
 
-t "P4 README: title, What's New order, twelve capabilities including sharpening"
-expect "title" test "$(g README.md | head -1)" = '# ai-overmind v5.2.0'
+t "P4 README: title, What's New order, fourteen capabilities including sharpening"
+expect "title" test "$(g README.md | head -1)" = '# ai-overmind v5.3.0'
+n53=$(g README.md | LC_ALL=C grep -n "^## What's New in v5.3.0" | head -1 | cut -d: -f1)
 n52=$(g README.md | LC_ALL=C grep -n "^## What's New in v5.2.0" | head -1 | cut -d: -f1)
 n51=$(g README.md | LC_ALL=C grep -n "^## What's New in v5.1.0" | head -1 | cut -d: -f1)
 expect "5.2.0 ($n52) above 5.1.0 ($n51)" test -n "$n52" -a -n "$n51" -a "${n52:-999}" -lt "${n51:-0}"
+expect "5.3.0 ($n53) above 5.2.0 ($n52)" test -n "$n53" -a "${n53:-999}" -lt "${n52:-0}"
 intro=$(g README.md | sed -n '1,12p')
-case $intro in *'Twelve capabilities'*) pass ;; *) fail "intro does not say Twelve capabilities" ;; esac
-case $intro in *'Eleven capabilities'*) fail "intro still says Eleven" ;; *) pass ;; esac
+case $intro in *'Fourteen capabilities'*) pass ;; *) fail "intro does not say Fourteen capabilities" ;; esac
+case $intro in *'Twelve capabilities'*) fail "intro still says Twelve" ;; *) pass ;; esac
 case $intro in *'/sharpen'*) pass ;; *) fail "intro does not list sharpening" ;; esac
 
 t "P5 sharpen.sh is executable in git"
