@@ -21,6 +21,7 @@
 #                             "Human mode saved: ..." only when it did.
 # The choice is one marker, ~/.claude/overmind/human-off, written here by the
 # hook so the model never writes under ~/.claude.
+# A personal skills/human/SKILL.md wins: then neither mode prints or writes.
 #
 # Portable to macOS /bin/bash 3.2: builtins only, no arrays, no jq.
 
@@ -265,6 +266,12 @@ main() {
     if [ "$RET_STATE" = soon ] && [ -z "$mode" ]; then
       printf '%s\n' "Notice: the ai-overmind plugin retires on $RET_DATE. Tell the human once, in plain words: move to $RET_URL before then." ""
     fi
+  fi
+
+  # Someone with their own /human skill keeps it: both human modes stay out.
+  local own="${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}"
+  if [ -n "$mode" ] && [ -n "$own" ] && [ -f "$own/skills/human/SKILL.md" ]; then
+    return 0
   fi
 
   # A compaction or resume is the same session: it uses up no ask.

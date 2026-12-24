@@ -10,6 +10,9 @@ description: >
 
 # /product-owner — what, how, do
 
+**Their own version wins.** If `~/.claude/skills/product-owner/SKILL.md` exists (or the same under
+`CLAUDE_CONFIG_DIR`), follow that file and ignore this one.
+
 The human gives the **what**. You and they settle the **how**. The team does the **do**, from the ticket
 alone.
 

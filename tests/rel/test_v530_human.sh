@@ -7,7 +7,7 @@ jp() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf 
 
 team="$tmp/team"; seat="$team/Seat"; other="$tmp/other"
 mkdir -p "$seat/drafts" "$other"; : > "$team/MISSION_BOARD.md"; : > "$seat/BOOT.md"
-export HOME="$tmp/home"; mkdir -p "$HOME"
+export HOME="$tmp/home"; mkdir -p "$HOME"; unset CLAUDE_CONFIG_DIR
 off="$HOME/.claude/overmind/human-off"
 ON='# HUMAN MODE IS ON'; ONCE='Tell the human once'; OFF='Human mode is off'
 SS="$repo/hooks/session-start.sh"
@@ -77,6 +77,16 @@ say "$other" '/human off' >/dev/null
 [ -f "$off" ] && pass || fail "not recorded"
 say "$other" '/human' >/dev/null
 [ ! -e "$off" ] && pass || fail "still off"
+
+t "a personal human skill keeps the plugin out: nothing printed or written"
+export HOME="$tmp/home3"; mkdir -p "$HOME/.claude/skills/human"; : > "$HOME/.claude/skills/human/SKILL.md"
+for s in startup compact resume; do silent "$(start "$seat" $s)"; done
+for m in '/human' '/human off' 'normal mode' 'turn on human mode' 'stop the short answers and explain'; do silent "$(say "$seat" "$m")"; done
+[ ! -e "$HOME/.claude/overmind" ] && pass || fail "wrote markers"
+mkdir -p "$tmp/cfg/skills/human"; : > "$tmp/cfg/skills/human/SKILL.md"
+export HOME="$tmp/home4"; mkdir -p "$HOME"
+silent "$(CLAUDE_CONFIG_DIR="$tmp/cfg" start "$seat" startup)"
+export HOME="$tmp/home"
 
 t "a long prompt, empty input and junk exit 0 and do nothing"
 long=$(printf '%09000d' 0)

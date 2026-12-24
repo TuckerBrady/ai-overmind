@@ -8,6 +8,9 @@ description: >
 
 # /human — human mode
 
+**Their own version wins.** If `~/.claude/skills/human/SKILL.md` exists (or the same under
+`CLAUDE_CONFIG_DIR`), follow that file and ignore this one. The hooks then add nothing.
+
 **On by default** in every team folder (a `BOOT.md` or `MISSION_BOARD.md` in the session's folder or its
 parent), in Claude Code, where the hooks run. `/human off` or "normal mode" turns it off and it stays off in
 later sessions; `/human` or "human mode" turns it back on.
